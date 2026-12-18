@@ -7,12 +7,14 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/context-war.test.ts"
+    "test": "node --experimental-strip-types --test tests/context-war.test.ts tests/claims.test.ts tests/claim-render.test.ts tests/document-extraction.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
     "lucide-react": "^0.511.0",
+    "mammoth": "^1.13.1",
     "next": "^16.0.0",
+    "pdf-parse": "^2.4.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },

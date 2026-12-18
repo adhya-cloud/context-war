@@ -82,3 +82,14 @@ This log documents our intentional architecture, prompt steering, verification c
 **User direction:** "github pe prompt.md edit kar diya jo jo humne edit kiya hai"
 
 **Action:** Added this chronological record of the design, implementation, verification, and deployment work to `PROMPTS.md`.
+
+---
+
+## Phase 5: Student Claim Verification
+
+### Prompt 7 — Claim Verification and Source Provenance
+**User direction:** Extend the existing Context War application with claim extraction, source-aware comparisons, minimum decision evidence, review workflows and isolated simulations. The user also requested GitHub and Vercel delivery.
+
+**Implementation:** OpenAI Codex retained the existing Next.js architecture and added a claim verification workspace, source explorer, review markers and eight fictional scenarios. The deterministic engine resolves applicable attested facts, separates mismatch proof from eligibility proof, and checks a minimum set of up to five records. The document extractor supports PDF, DOCX, TXT and CSV. Browser-local IndexedDB stores case history and review markers.
+
+**Verification:** Existing and new automated tests cover the eight scenarios, evidence bounds, simulated changes, document extraction and rendered claim UI. TypeScript checking is included in release verification. External university verification and a shared server database are not configured.

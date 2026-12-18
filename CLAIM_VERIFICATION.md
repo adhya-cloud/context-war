@@ -1,0 +1,56 @@
+# Student Claim Verification · CONTEXT WAR
+
+Developed by CELESTIAL X.
+
+## Architecture
+
+~~~text
+PDF / DOCX / TXT / CSV / JSON
+         ↓
+Document text extraction + source metadata
+         ↓
+Reviewed-source registry / fictional demo attestations
+         ↓
+Claim extraction → period and identity matching → claim findings
+         ↓
+Applicable policy + attested facts → eligibility conditions
+         ↓
+Bounded minimum proof search → proof coverage check
+         ↓
+Decision report → browser-local case and review history
+~~~
+
+The existing Next.js application and legacy adjudication endpoint remain available. This enhancement uses TypeScript because the repository has no Python, FastAPI, LangGraph or SQLAlchemy backend.
+
+## Try the demo
+
+Run npm install, npm test and npm run dev. Open the app, select **Claim Verification**, choose a scenario and click **Verify claims**. The mismatch scenario returns not_eligible with decision evidence D1 and D8. The separate claim mismatch proof is D4 and D8. Open the proof tab for conditions and the source tab for original extracted text.
+
+The eight scenarios cover a mismatch, matching claim, missing official record, conflicting records, correction, single disqualifier, missing backlog and different academic periods. What-if simulations are isolated and available for the built-in demos.
+
+## API
+
+- POST /api/v1/cases/{caseId}/verify-claims accepts {"scenarioId":"mismatch"} or a custom case request.
+- POST /api/v1/cases/{caseId}/what-if accepts {"request":{"scenarioId":"match"},"values":{"cgpa":6.8}} and returns original and simulated reports.
+- POST /api/context-war accepts the existing request format. To opt into the new report, pass {"caseId":"example","claimVerification":{"scenarioId":"mismatch"}}.
+- POST /api/documents/extract accepts a multipart file field named file and returns extracted text. PDF, DOCX, TXT and CSV are supported up to 3 MB.
+
+A custom request has question, studentId, company, academicPeriod and sources. Each source has id, text and sourceType. Institutional sources also need studentId and academicPeriod. A final policy needs company and structured requirements, for example {"field":"cgpa","op":"min","value":7}. Supported operators are min, max, eq and in. Optional fields provide explicit extracted values. Supported source categories are listed in src/lib/claim-types.ts.
+
+Reports include claims, source metadata, verifiedFacts, conditions, evidence, conflicts, missingCriteria, trace, proofVerified and limitation. A mismatchProof is separate from the eligibility evidence. Decision values are eligible, not_eligible and insufficient_information.
+
+## Source attestations
+
+Demo scenarios use fictional sample attestations. Uploaded documents never become institutionally verified by appearance or source category. Custom institutional sources and policies need an exact matching entry in an operator-maintained reviewed-source registry. Set CONTEXT_WAR_REVIEWED_SOURCES_FILE to the path of a JSON array on the server. Each entry contains source, verifiedIssuer, verificationMethod and status set to reviewed. The source object must match the submitted source exactly. The registry represents an external review performed by the operator. The app does not contact a university or verify digital signatures.
+
+Keep real student data out of public repositories. The registry must be provisioned on the deployment host if used. No API key is required for the fictional demos.
+
+## Persistence and limitations
+
+Cases and review markers are stored in the current browser's IndexedDB, with localStorage fallback for cases. Existing browser history is migrated when available. Review markers record the time and do not change decisions. There is no shared server database or server-side case retrieval in this deployment. The POST endpoints are stateless. Browser data can be lost when site data is cleared.
+
+Text extraction does not include OCR. Scanned images need transcription. Text extraction and field patterns can miss ambiguous wording. Review extracted values and supply structured fields where needed. The new engine requires structured policy requirements and matching academic periods for institutional facts. No mismatch establishes intentional fraud.
+
+## Checks
+
+Run npm test and npx tsc --noEmit. Tests cover the existing solver, eight claim scenarios, proof bounds, simulation isolation, server-side rendering and PDF/DOCX/TXT/CSV extraction.

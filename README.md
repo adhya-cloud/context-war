@@ -8,6 +8,8 @@ An authority-aware campus placement adjudication engine and interactive audit wo
 
 ## API Specification: `POST /api/context-war`
 
+For the student claim comparison workspace, source attestations, new endpoints and demo scenarios, see [Claim Verification](./CLAIM_VERIFICATION.md).
+
 ### Request Body
 Accepts `caseId` (or `case_id`), `question`, and `documents` (array of `{ id, text }`, string lines `"D1: ..."`, or object map `{ "D1": "..." }`):
 

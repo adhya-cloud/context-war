@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { normalizeRequest } from "@/lib/normalizer";
 import { evaluateContextWar } from "@/lib/gemini-reasoner";
+import { runClaimVerification } from "@/lib/claim-service";
 
 export async function GET() {
   return NextResponse.json({
@@ -16,6 +17,10 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
+    if (body && typeof body === "object" && body.claimVerification !== undefined) {
+      const caseId=String(body.caseId ?? body.case_id ?? "claim-case");
+      return NextResponse.json(await runClaimVerification(caseId,body.claimVerification));
+    }
     const normalized = normalizeRequest(body);
     const forceDeterministic =
       typeof (body as Record<string, unknown>)?.forceDeterministic === "boolean"

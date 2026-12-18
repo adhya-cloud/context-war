@@ -10,15 +10,19 @@ import {
 import { SAMPLE_CASES } from "@/lib/sample-cases";
 import type { ContextWarResponse } from "@/lib/types";
 import ContextWarWorkbench from "./ContextWarWorkbench";
+import { ClaimReportPanel, ClaimWorkspace } from "./ClaimVerification";
+import type { ClaimReport, ClaimRequest } from "@/lib/claim-types";
+import { loadCases, storeCase } from "@/lib/case-store";
 
 type Doc = { id: string; text: string };
-type Entry = { key: string; date: string; caseId: string; question: string; documents: Doc[]; result: ContextWarResponse };
-type View = "Dashboard" | "New Analysis" | "Agent Network" | "Evidence Explorer" | "Case History" | "Test Lab" | "Settings" | "Result";
+type Entry = { key: string; date: string; caseId: string; question: string; documents: Doc[]; result: ContextWarResponse; claimReport?: ClaimReport; claimRequest?: ClaimRequest };
+type View = "Dashboard" | "New Analysis" | "Agent Network" | "Evidence Explorer" | "Claim Verification" | "Case History" | "Test Lab" | "Settings" | "Result";
 const nav = [
   { label: "Dashboard", icon: Grid2X2 },
   { label: "New Analysis", icon: Plus },
   { label: "Agent Network", icon: Network },
   { label: "Evidence Explorer", icon: FileSearch },
+  { label: "Claim Verification", icon: ShieldCheck },
   { label: "Case History", icon: Clock3 },
   { label: "Test Lab", icon: FlaskConical },
   { label: "Settings", icon: Settings2 },
@@ -78,7 +82,10 @@ function Status({ decision }: { decision: ContextWarResponse["decision"] }) {
 function readHistory(): Entry[] {
   try { const x = JSON.parse(localStorage.getItem(STORAGE) || "[]"); return Array.isArray(x) ? x : []; } catch { return []; }
 }
-function saveHistory(items: Entry[]) { try { localStorage.setItem(STORAGE, JSON.stringify(items.slice(0,50))); } catch { /* storage unavailable */ } }
+function saveHistory(items: Entry[]) {
+  if (!items.length) return;
+  void storeCase(items[0]).catch(()=>{try {localStorage.setItem(STORAGE,JSON.stringify(items.slice(0,50)));} catch {}});
+}
 function timeLabel(date: string) { return new Date(date).toLocaleDateString(undefined, {month:"short", day:"numeric", year:"numeric"}); }
 
 export default function CommandCenter() {
@@ -118,11 +125,19 @@ export default function CommandCenter() {
   useEffect(() => {
     if (initialized.current) return;
     initialized.current = true;
-    const saved = readHistory(); historyRef.current = saved; setHistory(saved);
-    if (saved.length) setSelected(saved[0]);
     try { setDeterministic(localStorage.getItem("cw-deterministic") !== "false"); } catch {}
     fetch("/api/context-war").then(r=>setOnline(r.ok)).catch(()=>setOnline(false));
-    if (!saved.length) void run(demo.id,demo.question,demo.documents,false,true);
+    void (async()=>{
+      const legacy=readHistory();
+      let stored:Entry[]=[];
+      try { stored=await loadCases<Entry>(); } catch {}
+      const merged=new Map([...legacy,...stored,...historyRef.current].map(e=>[e.key,e]));
+      const saved=[...merged.values()].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,50);
+      if (stored.length===0) for (const entry of legacy) void storeCase(entry).catch(()=>{});
+      historyRef.current=saved;setHistory(saved);
+      if (saved.length) setSelected(saved[0]);
+      else void run(demo.id,demo.question,demo.documents,false,true);
+    })();
   }, [run]);
   useEffect(() => {
     function key(e: KeyboardEvent) {
@@ -132,6 +147,17 @@ export default function CommandCenter() {
     window.addEventListener("keydown",key); return ()=>window.removeEventListener("keydown",key);
   }, []);
   function openEntry(entry: Entry, dest: View = "Result") { setSelected(entry); setWhatIf(false); navigate(dest); }
+  function saveClaimReport(report: ClaimReport, request: ClaimRequest) {
+    const result: ContextWarResponse = {
+      caseId:report.caseId, case_id:report.caseId,
+      decision:report.decision==="not_eligible"?"ineligible":report.decision==="insufficient_information"?"insufficient_info":"eligible",
+      evidence:report.evidence, reasoning:report.reasoning,
+    };
+    const entry:Entry={key:report.caseId,date:new Date().toISOString(),caseId:report.caseId,question:request.question,
+      documents:report.sources.map(s=>({id:s.id,text:s.text})),result,claimReport:report,claimRequest:request};
+    const next=[entry,...historyRef.current].slice(0,50);
+    historyRef.current=next;setHistory(next);saveHistory(next);setSelected(entry);setWhatIf(false);navigate("Result");
+  }
   function newAnalysis() {
     setCaseId("new-case"); setQuestion(""); setDocuments("[]"); navigate("New Analysis");
   }
@@ -174,9 +200,9 @@ export default function CommandCenter() {
     <aside className={"cw-sidebar "+(drawer?"open":"")}>
       <button className="cw-brand" onClick={()=>navigate("Dashboard")}><span className="cw-brand-icon"><BrandMark/></span><span><strong>CONTEXT WAR</strong><small>DECISION INTELLIGENCE</small></span></button>
       <div className="cw-nav-caption">WORKSPACE</div>
-      <nav>{nav.slice(0,5).map(({label,icon:Icon})=><button key={label} className={"cw-nav "+(view===label || (view==="Result" && label==="Case History")?"active":"")} onClick={()=>navigate(label)}><Icon size={19}/><span>{label}</span>{view===label && <span className="cw-active-dot"/>}</button>)}</nav>
+      <nav>{nav.slice(0,6).map(({label,icon:Icon})=><button key={label} className={"cw-nav "+(view===label || (view==="Result" && label==="Case History")?"active":"")} onClick={()=>navigate(label)}><Icon size={19}/><span>{label}</span>{view===label && <span className="cw-active-dot"/>}</button>)}</nav>
       <div className="cw-nav-caption second">TOOLS</div>
-      <nav>{nav.slice(5).map(({label,icon:Icon})=><button key={label} className={"cw-nav "+(view===label?"active":"")} onClick={()=>navigate(label)}><Icon size={19}/><span>{label}</span></button>)}</nav>
+      <nav>{nav.slice(6).map(({label,icon:Icon})=><button key={label} className={"cw-nav "+(view===label?"active":"")} onClick={()=>navigate(label)}><Icon size={19}/><span>{label}</span></button>)}</nav>
       <div className="cw-sidebar-bottom">
         <div className="cw-team"><span className="cw-avatar"><Sparkles size={19}/></span><span><strong>CELESTIAL X</strong><small>Development team</small></span></div>
       </div>
@@ -237,6 +263,7 @@ export default function CommandCenter() {
             <button className="cw-btn primary" disabled={busy} type="submit"><Play size={16}/>{busy?"Analyzing…":"Analyze records"}</button>
           </form>
         </>}
+        {view==="Claim Verification" && <ClaimWorkspace onComplete={saveClaimReport}/>}
         {view==="Agent Network" && <>
           <div className="cw-page-heading"><div><div className="cw-eyebrow">SYSTEM DESIGN</div><h1>Agent Network</h1><p>Explore the logical stages of the decision pipeline.</p></div></div>
           <section className="cw-panel"><div className="cw-panel-head"><h2>Decision architecture</h2><span className="cw-pill"><Network size={13}/> 6 stages</span></div>
@@ -263,6 +290,7 @@ export default function CommandCenter() {
           </section><section className="cw-panel"><div className="cw-eyebrow">ANALYSIS DETAILS</div><h2>Execution summary</h2><dl className="cw-details"><div><dt>Engine</dt><dd>{result.analysis?.engine || "Not reported"}</dd></div><div><dt>Latency</dt><dd>{result.analysis?.latencyMs ?? "—"} ms</dd></div><div><dt>Records</dt><dd>{docs.length}</dd></div></dl><button className="cw-text-btn" onClick={()=>navigate("Evidence Explorer")}>Inspect all sources <ArrowRight size={15}/></button></section></div>
           {!!result.analysis?.conflicts?.length && <section className="cw-panel"><h2>Conflict report</h2>{result.analysis.conflicts.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {!!result.analysis?.missingCriteria?.length && <section className="cw-panel"><h2>Missing criteria</h2>{result.analysis.missingCriteria.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
+          {selected.claimReport && <ClaimReportPanel key={selected.key} report={selected.claimReport} request={selected.claimRequest}/>}
         </>}
         {view==="Test Lab" && <div className="cw-lab"><ContextWarWorkbench/></div>}
         {view==="Settings" && <>
