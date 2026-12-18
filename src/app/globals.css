@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+}
+
+/* High-contrast accessible focus ring */
+:where(a, button, input, textarea, select, [tabindex="0"]):focus-visible {
+  outline: 3px solid #34d399;
+  outline-offset: 2px;
+}
+
+/* Responsive container-aware record audit table */
+.audit-table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  max-block-size: min(540px, 65vh);
+  container-type: inline-size;
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.audit-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+}
+
+@container (width < 560px) {
+  .audit-table,
+  .audit-table thead,
+  .audit-table tbody,
+  .audit-table tr,
+  .audit-table th,
+  .audit-table td {
+    display: block;
+  }
+
+  .audit-table thead {
+    display: none;
+  }
+
+  .audit-table tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid #334155;
+    border-radius: 0.75rem;
+    padding: 0.5rem;
+    background: #0f172a;
+  }
+
+  .audit-table td,
+  .audit-table th[scope="row"] {
+    border: 0 !important;
+    padding: 0.35rem 0.5rem;
+  }
+}

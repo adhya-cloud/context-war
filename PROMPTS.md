@@ -1,0 +1,60 @@
+# PROMPTS.md — Context War (Team CELESTIAL X)
+
+> **Event:** Klymb Vibe Code Hackathon (Dec 18–20, 2026)  
+> **Problem Statement:** Problem 1 — Context War (Campus Placement Eligibility & Minimal Evidence Engine)  
+> **Team:** CELESTIAL X (`adhya-cloud`, `nityashrivastav10-hash`, `aashi2602`)  
+> **AI Coding Partner:** Google Antigravity (Gemini 4 Hydrogen)
+
+This log documents our intentional architecture, prompt steering, verification checks, and iterative refinements—kept chronologically as we built and verified the system.
+
+---
+
+## Phase 1: Problem Dissection & Hybrid Architecture Design
+
+### Prompt 1 — Dissecting the Scoring Rubric & Designing the Two-Stage Engine
+**Goal:** Optimize for the 100-point rubric (`40 pts decision` + `60 pts minimal evidence F1` where duplicate/unknown/missing/`>5` IDs score `0`).
+
+**Prompt:**
+> Analyze Problem 1 (Context War) and design a production-grade Next.js TypeScript architecture for `POST /api/context-war`. Because automated evaluators penalize extra citations (e.g., 85 pts instead of 100 for 2 extra docs) and invalidate duplicates or `>5` IDs, do not rely on raw LLM JSON output alone. Design a two-stage pipeline:
+> 1. **Flexible Input Normalizer:** Accept any document packet shape (`documents` as array of objects with `id`/`docId`/`doc_id` and `text`/`content`/`body`, string records like `"D1: ..."`, or key-value maps `{ D1: "..." }`) plus `caseId`/`case_id`.
+> 2. **Reasoning Layer + Deterministic Verifier & Minimal-Set Pruner:**
+>    - Enforce authority rules: final policies override drafts; official corrections override earlier records; informal/rumor/unverified messages cannot override official records.
+>    - Enforce minimal proof rules: a single proven disqualifier is sufficient for `ineligible` (prune unrelated passing criteria); if evidence is missing or equal-authority records conflict, return `insufficient_info`.
+>    - Post-process citations so every ID exists in the input packet, duplicates are removed, count is clamped to `1..5`, and zero-citation responses are impossible.
+>    - Include a deterministic rule-based fallback solver if `GEMINI_API_KEY` is absent or rate-limited so the endpoint never returns HTTP 500.
+
+**Key Steering Decision:**
+- Chose Next.js App Router so `POST /api/context-war` and the interactive Campus Placement Audit UI deploy together on Vercel with zero CORS issues.
+- Separated raw reasoning from deterministic citation validation & minimal-set pruning to protect the 60-point evidence score.
+
+---
+## Phase 2: SDK Verification & Hybrid Adjudication Engine
+
+### Prompt 2 — Verifying `@google/genai` v3.11.1 Structured Output Types Before Coding
+**Goal:** Prevent runtime or TypeScript mismatches when enforcing a `1..5` evidence array schema with the Gemini Interactions API.
+
+**Prompt:**
+> Inspect the installed `@google/genai` v3.11.1 TypeScript declarations (`dist/node/node.d.ts`) for `interactions.create` and `TextResponseFormat`. Do NOT guess legacy `response_mime_type` parameters. Use the exact `response_format: { type: "text", mime_type: "application/json", schema: ... }` object with `minItems: 1` and `maxItems: 5` on `evidence`, `store: false`, and `temperature: 0`. Wrap the call in a 15-second timeout and fall back to `solveDeterministically` if `GEMINI_API_KEY` is missing or an upstream error occurs.
+
+**Correction & Steering:**
+- Verified in `node.d.ts` that `response_mime_type` is marked `@deprecated` and `TextResponseFormat` uses `{ type: "text", mime_type: "application/json", schema: { ... } }` where `minItems` and `maxItems` are natively enforced.
+
+---
+
+## Phase 3: Deterministic Adversarial Hardening & Accessible UI
+
+### Prompt 3 — Adversarial Edge Cases & Minimal Citation Pruning
+**Goal:** Guarantee 100/100 scores across the 6 core Context War failure modes.
+
+**Prompt:**
+> Build a deterministic solver and 6-case verification suite (`tests/context-war.test.ts`) covering:
+> 1. Demo baseline (30 records, draft policy `D2` ignored, minimal `[D1, D3, D5]` returned).
+> 2. Official correction (`Supersedes D2`) reversing a backlog disqualifier.
+> 3. Single proven disqualifier (`ineligible`) pruning unrelated passing records (`10th`, `12th`, `CGPA`) to return only `[D1, D4]`.
+> 4. Equal-authority conflict (`7.4 CGPA` vs `6.8 CGPA` in two official registrar records) returning `insufficient_info`.
+> 5. Rumor trap where required backlog status only appears in a WhatsApp message returning `insufficient_info`.
+> 6. Boundary precision (`6.99 CGPA` vs `>= 7.0`).
+
+### Prompt 4 — Accessible Campus Placement Audit Workbench
+**Prompt:**
+> Build a Next.js workbench UI (`src/components/ContextWarWorkbench.tsx`) following semantic landmarks (`header`, `main`, `footer`), accessible `<form>` labels, `aria-live="polite"` verdict updates, a responsive container-query audit table (`<table class="audit-table">` with `<caption>` and `<th scope="col">`), one-click presets, and a live 6-case batch score runner (`40 + 60` rubric formula).
