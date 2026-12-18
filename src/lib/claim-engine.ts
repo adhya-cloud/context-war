@@ -1,5 +1,5 @@
 import { extractClaims, extractFields, equalValue, INSTITUTIONAL, SUBMITTED } from "./claim-extraction.ts";
-import type { ClaimFinding, ClaimReport, ClaimRequest, ClaimSource, Requirement, ReviewedSource, SourceInfo, Value } from "./claim-types.ts";
+import type { AnalysisEvent, ClaimFinding, ClaimReport, ClaimRequest, ClaimSource, Requirement, ReviewedSource, SourceInfo, Value } from "./claim-types.ts";
 
 const norm = (s?: string) => (s ?? "").trim().toLowerCase().replace(/\s+/g," ");
 const numericFields = new Set(["cgpa","activeBacklogs","graduationYear","tenthPercentage","twelfthPercentage","percentage"]);
@@ -62,10 +62,23 @@ export function verifyProof(groups:Group[][], ids:string[], allowed:Set<string>,
   return ids.length<=limit && new Set(ids).size===ids.length && ids.every(id=>allowed.has(id))
     && covers(ids) && ids.every((_,i)=>!covers(ids.filter((_,j)=>i!==j)));
 }
-export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:ReviewedSource[]=[], sample=false, simulation?:Record<string,Value>): ClaimReport {
+export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:ReviewedSource[]=[], sample=false, simulation?:Record<string,Value>, onEvent?:(event:AnalysisEvent)=>void): ClaimReport {
   const trace:ClaimReport["trace"]=[];
-  function step<T>(stage:string, fn:()=>T):T { const start=performance.now(); const out=fn(); trace.push({stage,durationMs:Math.round((performance.now()-start)*100)/100}); return out; }
+  function step<T>(stage:string, fn:()=>T):T {
+    const start=performance.now(),startedAt=new Date().toISOString();
+    onEvent?.({stage,state:"start",timestamp:startedAt});
+    try {
+      const out=fn(),durationMs=Math.round((performance.now()-start)*100)/100;
+      trace.push({stage,durationMs,startedAt});
+      onEvent?.({stage,state:"complete",timestamp:new Date().toISOString(),durationMs});
+      return out;
+    } catch(error) {
+      onEvent?.({stage,state:"error",timestamp:new Date().toISOString()});
+      throw error;
+    }
+  }
   const input=req.sources ?? [];
+  const extracted=step("Document intelligence",()=>new Map(input.map(s=>[s.id,extractFields(s)])));
   const sources=step("Source provenance",()=>input.map((s):SourceInfo=>{
     const match=reviewed.find(r=>r.status==="reviewed" && !!r.verifiedIssuer && !!r.verificationMethod && sameSource(s,r.source));
     const scoped=(!s.studentId || norm(s.studentId)===norm(req.studentId)) && (!s.company || norm(s.company)===norm(req.company))
@@ -92,7 +105,7 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
       if (!INSTITUTIONAL.has(s.sourceType) || !s.studentId || norm(s.studentId)!==norm(req.studentId)) continue;
       // Academic facts must be explicitly scoped to the requested period.
       if (!s.academicPeriod || norm(s.academicPeriod)!==norm(req.academicPeriod)) continue;
-      for (const [field,value] of Object.entries(extractFields(s))) {
+      for (const [field,value] of Object.entries(extracted.get(s.id)??{})) {
         if (!permitted(field,s,byId)) continue;
         map.set(field,[...(map.get(field)??[]),{value,id:s.id}]);
       }
@@ -131,6 +144,7 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
     return {...c,status,verifiedValue,verifiedSourceIds,reason,requiresHumanReview:status!=="verified" && status!=="superseded",
       mismatchProof:status==="mismatch"?[c.sourceId,verifiedSourceIds[0]]:[]};
   })));
+  const conflictingFields=step("Conflict detection",()=>new Set([...facts].filter(([field,values])=>values.some(v=>!sameValue(field,v.value,values[0].value))).map(([field])=>field)));
   const policies=active.filter(s=>s.sourceType==="final_policy" && norm(s.company)===norm(req.company) && s.requirements?.length);
   const conditions=step("Eligibility evaluation",()=>{
     const entries=new Map<string,{r:Requirement;ids:string[]}>();
@@ -141,7 +155,7 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
     return [...entries.values()].map(({r,ids}):ConditionResult=>{
       const matches=facts.get(r.field)??[];
       const policyConflict=[...entries.values()].some(x=>x.r.field===r.field && x.r.op===r.op && stable(x.r.value)!==stable(r.value));
-      const conflict=matches.some(m=>!sameValue(r.field,m.value,matches[0].value));
+      const conflict=conflictingFields.has(r.field);
       const outcome=matches.length && !conflict && !policyConflict ? compare(matches[0].value,r):undefined;
       return {field:r.field,op:r.op,expected:r.value,actual:outcome===undefined?undefined:matches[0]?.value,
         status:outcome===undefined?"unknown":outcome?"pass":"fail",

@@ -107,3 +107,12 @@ This log documents our intentional architecture, prompt steering, verification c
 
 ### Production PDF extraction correction
 The first production document extraction request failed because the PDF runtime dependency was absent from the server bundle. Commit `bbc34ca` added explicit runtime dependency tracing and initialization. The subsequent production PDF extraction check passed.
+
+---
+
+### Prompt 9 — Cinematic frontend and evidence visualization
+**User direction:** Upgrade the command center with a cinematic landing page, real execution network, document scanning, claim comparison, an interactive evidence universe, decision reveal and isolated what-if comparisons.
+
+**Implementation:** OpenAI Codex added a decorative rotating canvas globe, React Flow networks, source inspection and proof highlighting, and a streamed claim-verification timeline. Agent states follow actual server stage events. The existing JSON verification endpoint remains available. Document previews show extracted fields and selected source categories. Motion respects the reduced-motion preference.
+
+**Verification:** Automated tests cover ordered execution events and existing analysis, reports and extraction. The TypeScript check is part of release verification. The live agent timeline currently applies to claim verification.

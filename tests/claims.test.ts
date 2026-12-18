@@ -83,3 +83,18 @@ test("more than five required records yields an explicit limitation",()=>{
   assert.equal(r.proofVerified,false);
   assert.deepEqual(r.evidence,[]);
 });
+
+test("verification emits actual ordered execution events",async()=>{
+  const events:import("../src/lib/claim-types.ts").AnalysisEvent[]=[];
+  const report=await runClaimVerification("events",{scenarioId:"mismatch"},undefined,e=>events.push(e));
+  assert.ok("trace" in report);
+  if (!("trace" in report)) return;
+  assert.equal(events.length,report.trace.length*2);
+  for (const [i,trace] of report.trace.entries()) {
+    assert.equal(events[i*2].stage,trace.stage);
+    assert.equal(events[i*2].state,"start");
+    assert.equal(events[i*2+1].state,"complete");
+    assert.equal(events[i*2+1].durationMs,trace.durationMs);
+    assert.ok(Number.isFinite(Date.parse(events[i*2].timestamp)));
+  }
+});

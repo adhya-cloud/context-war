@@ -4,6 +4,10 @@ import { AlertCircle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, FlaskC
 import { CLAIM_SCENARIOS } from "@/lib/claim-scenarios";
 import type { ClaimReport, ClaimRequest, SourceInfo, SourceType, Value } from "@/lib/claim-types";
 import { loadReviews, storeReview } from "@/lib/case-store";
+import { streamClaimAnalysis } from "@/lib/claim-stream";
+import { extractFields } from "@/lib/claim-extraction";
+import type { AnalysisEvent } from "@/lib/claim-types";
+import { AgentNetworkPanel } from "./AgentNetworkPanel";
 
 const labels:Record<string,string>={cgpa:"CGPA",activeBacklogs:"Active backlogs",tenthPercentage:"10th percentage",twelfthPercentage:"12th percentage",graduationYear:"Graduation year"};
 const label=(s:string)=>labels[s] || s.replace(/([A-Z])/g," $1").replace(/^./,x=>x.toUpperCase());
@@ -50,10 +54,17 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
     } catch(e) {setError(e instanceof Error?e.message:"Simulation failed.");} finally {setLoading(false);}
   }
   const chosen=finding===null?null:report.claims[finding];
+  const spotlight=report.claims.find(c=>c.status==="mismatch"||c.status==="conflicting")||report.claims[0];
   return <section className="cw-panel cw-claim-panel">
     <div className="cw-panel-head"><div><div className="cw-eyebrow">EVIDENCE INTELLIGENCE</div><h2>Student Claim Verification</h2></div><span className="cw-pill"><ShieldCheck size={13}/>{report.demo?"Fictional demo":"Attestation-based"}</span></div>
     <p className="cw-muted">Source attestations are supplied by the demo dataset or a configured reviewed-source registry. No university connection is implied.</p>
     <div className="cw-claim-stats">{[["Total claims",report.claims.length],["Verified",counts("verified")],["Mismatch",counts("mismatch")],["Unverified",counts("unverified")+counts("pending_external_verification")],["Conflicting",counts("conflicting")],["Pending review",pending]].map(([l,n])=><div key={l}><strong>{n}</strong><span>{l}</span></div>)}</div>
+    {spotlight && <div className={"cw-claim-reveal reveal-"+spotlight.status} key={spotlight.sourceId+spotlight.field}>
+      <div><small>SUBMITTED · {spotlight.sourceId}</small><strong>{display(spotlight.value)}</strong><span>{label(spotlight.field)}</span></div>
+      <div className="cw-scan-link" aria-hidden="true"><i/></div>
+      <div><small>ATTESTED · {spotlight.verifiedSourceIds.join(", ")||"UNAVAILABLE"}</small><strong>{display(spotlight.verifiedValue)}</strong><span>{label(spotlight.field)}</span></div>
+      <div className="cw-reveal-status"><Badge status={spotlight.status}/><p>{spotlight.reason}</p></div>
+    </div>}
     <div className="cw-tabs">{([["claims","Claim comparison"],["sources","Source explorer"],["proof","Decision proof"]] as const).map(([id,name])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{name}</button>)}</div>
     {tab==="claims" && <div className="cw-table-wrap"><table className="cw-claim-table"><thead><tr><th>Attribute</th><th>Claim</th><th>Verified value</th><th>Sources</th><th>Status</th><th>Action</th></tr></thead><tbody>{report.claims.map((c,i)=><tr key={i}><td>{label(c.field)}</td><td>{display(c.value)}</td><td>{display(c.verifiedValue)}</td><td>{c.sourceId}{c.verifiedSourceIds.length?" / "+c.verifiedSourceIds.join(", "):""}</td><td><Badge status={c.status}/></td><td><button className="cw-text-btn" onClick={()=>setFinding(i)}>{reviewed.includes(String(i))?"Reviewed":"Inspect"} <ArrowRight size={14}/></button></td></tr>)}</tbody></table>{!report.claims.length&&<p className="cw-empty">No submitted claims were extracted.</p>}</div>}
     {tab==="sources" && <div className="cw-source-list">{report.sources.map(s=><button className="cw-case-row" key={s.id} onClick={()=>setSource(s)}><span className="cw-doc-icon"><FileText size={17}/></span><span className="cw-row-title"><strong>{s.id} · {pretty(s.sourceType)}</strong><small>{s.verifiedIssuer||s.claimedIssuer||"Issuer unconfirmed"} · {s.academicPeriod||"Period unspecified"}</small></span><Badge status={s.recordStatus}/><ArrowRight size={15}/></button>)}</div>}
@@ -68,7 +79,14 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
     {request?.scenarioId && !report.simulation && <div className="cw-sim"><button className="cw-btn ghost" onClick={()=>setSimOpen(!simOpen)}><FlaskConical size={16}/> What-if simulation</button>
       {simOpen && <><p className="cw-muted">Hypothetical values apply only to this simulation. Original records remain unchanged.</p>
         <div className="cw-filter"><select value={field} onChange={e=>{setField(e.target.value);setValue(display(report.verifiedFacts.find(f=>f.field===e.target.value)?.value));}}>{report.verifiedFacts.map(f=><option key={f.field} value={f.field}>{label(f.field)}</option>)}</select><input aria-label="Simulated value" value={value} onChange={e=>setValue(e.target.value)}/><button className="cw-btn primary" disabled={loading} onClick={()=>void simulate()}>Run</button></div>
-        {error&&<p role="alert">{error}</p>}{simulation&&<div className="cw-proof-row"><span>Original: {pretty(report.decision)} → Simulated: {pretty(simulation.decision)}<small>{label(field)} · Original verified value: {display(report.verifiedFacts.find(f=>f.field===field)?.value)} · Simulated: {display(simulation.simulation?.[field])}</small><small>Simulated proof: {simulation.evidence.join(", ")||"None"}</small></span></div>}
+        {error&&<p role="alert">{error}</p>}{simulation&&<div className="cw-simulation-result" key={JSON.stringify(simulation.simulation)}>
+          <div className="cw-proof-row"><span>Original: {pretty(report.decision)} → Simulated: {pretty(simulation.decision)}
+            {Object.entries(simulation.simulation??{}).map(([key,value])=><small key={key}>{label(key)} · {display(report.verifiedFacts.find(f=>f.field===key)?.value)} → {display(value)}</small>)}
+          </span></div>
+          {simulation.conditions.filter(c=>{const old=report.conditions.find(o=>o.field===c.field&&o.op===c.op);return old?.status!==c.status||old?.actual!==c.actual;}).map(c=><div className="cw-proof-row" key={c.field+c.op}><span>{label(c.field)}<small>{report.conditions.find(o=>o.field===c.field&&o.op===c.op)?.status||"unknown"} → {c.status}</small></span></div>)}
+          <p className="cw-muted">Evidence added · {simulation.evidence.filter(id=>!report.evidence.includes(id)).join(", ")||"None"}</p>
+          <p className="cw-muted">Evidence removed · {report.evidence.filter(id=>!simulation.evidence.includes(id)).join(", ")||"None"}</p>
+        </div>}
       </>}
     </div>}
     {(source||chosen) && <div className="cw-drawer-overlay" onClick={()=>{setSource(null);setFinding(null);}}><aside className="cw-detail-drawer" role="dialog" aria-modal="true" aria-label="Source and claim details" onClick={e=>e.stopPropagation()}>
@@ -90,37 +108,43 @@ export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRe
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [sourceType,setSourceType]=useState<SourceType>("resume");
+  const [events,setEvents]=useState<AnalysisEvent[]>([]);
+  const [imports,setImports]=useState<Array<{name:string;status:string;text?:string;fields?:Record<string,Value>;category:SourceType}>>([]);
   async function importDocument(file?:File) {
     if(!file) return;
     setBusy(true);setError("");
+    const item={name:file.name,status:"scanning",category:sourceType};
+    setImports(old=>[item,...old].slice(0,8));
     try {
       const req=JSON.parse(json) as ClaimRequest;
       delete req.scenarioId;
       if(file.name.toLowerCase().endsWith(".json")) {
         const imported=JSON.parse(await file.text());
         if(Array.isArray(imported)) req.sources=[...(req.sources??[]),...imported];
-        else if(imported.sources) {setJson(JSON.stringify(imported,null,2));return;}
+        else if(imported.sources) {setJson(JSON.stringify(imported,null,2));setImports(old=>old.map(x=>x===item?{...item,status:"imported"}:x));return;}
         else throw new Error("JSON must contain a case request or an array of sources.");
       } else {
         const form=new FormData();form.set("file",file);
         const response=await fetch("/api/documents/extract",{method:"POST",body:form});
         const data=await response.json();if(!response.ok) throw new Error(data.error||"Extraction failed.");
+        const fields=extractFields({id:"preview",text:data.text,sourceType});
+        setImports(old=>old.map(x=>x===item?{...item,status:"extracted",text:data.text,fields}:x));
         const sources=req.sources??[];
         let n=1;while(sources.some(s=>s.id==="D"+n)) n++;
         const policy=sourceType==="final_policy" || sourceType==="draft_policy";
         req.sources=[...sources,{id:"D"+n,text:data.text,sourceType,...(policy?{company:req.company}:{studentId:req.studentId,academicPeriod:req.academicPeriod})}];
       }
       setJson(JSON.stringify(req,null,2));
-    } catch(e) {setError(e instanceof Error?e.message:"Import failed.");} finally {setBusy(false);}
+      if(file.name.toLowerCase().endsWith(".json")) setImports(old=>old.map(x=>x===item?{...item,status:"imported"}:x));
+    } catch(e) {setImports(old=>old.map(x=>x===item?{...item,status:"failed"}:x));setError(e instanceof Error?e.message:"Import failed.");} finally {setBusy(false);}
   }
   async function run() {
-    setBusy(true);setError("");
+    setBusy(true);setError("");setEvents([]);
     try {
       const req:ClaimRequest=custom?JSON.parse(json):{scenarioId:scenario,question:"",studentId:"",company:""};
       if(custom) delete req.scenarioId;
       const id="claims-"+crypto.randomUUID();
-      const res=await fetch("/api/v1/cases/"+id+"/verify-claims",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(req)});
-      const data=await res.json();if(!res.ok) throw new Error(data.error||"Verification failed.");
+      const data=await streamClaimAnalysis(id,req,event=>setEvents(old=>[...old,event]));
       const saved=custom?req:CLAIM_SCENARIOS.find(s=>s.id===scenario)!.request;
       onComplete(data as ClaimReport,saved);
     } catch(e) {setError(e instanceof Error?e.message:"Verification failed.");} finally {setBusy(false);}
@@ -137,6 +161,14 @@ export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRe
           </label>
           <label>Case request<textarea className="cw-code" rows={16} value={json} onChange={e=>setJson(e.target.value)}/></label><p className="cw-muted">Edit the student, period and policy requirements before running. Custom sources require a matching reviewed-source registry entry to influence eligibility. Extracted text is sent to the app for processing.</p></>}
       {error&&<div className="cw-error" role="alert"><AlertCircle size={16}/> {error}</div>}
+      {!!imports.length&&<div className="cw-import-list">{imports.map((item,i)=><details key={item.name+i} className={"cw-import-card "+(item.status==="scanning"?"scanning":"")}>
+        <summary><FileText size={16}/><strong>{item.name}</strong><Badge status={item.status}/></summary>
+        <p className="cw-muted">Selected category · {pretty(item.category)}</p>
+        {!!item.fields&&<div className="cw-field-chips">{Object.entries(item.fields).map(([k,v])=><span key={k}>{label(k)} · {String(v)}</span>)}</div>}
+        {item.text&&<p className="cw-source-text">{item.text}</p>}
+      </details>)}</div>}
       <button className="cw-btn primary" disabled={busy} onClick={()=>void run()}><CheckCircle2 size={16}/>{busy?"Verifying…":"Verify claims"}</button>
-    </section></>;
+    </section>
+    {!!events.length&&<AgentNetworkPanel events={events}/>}
+  </>;
 }

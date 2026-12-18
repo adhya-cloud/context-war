@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "@xyflow/react/dist/style.css";
 import "./command-center.css";
+import "./cinematic.css";
 
 export const metadata: Metadata = {
   title: "Context War — Campus Placement Adjudicator | CELESTIAL X",

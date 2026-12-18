@@ -60,3 +60,9 @@ Run npm test and npx tsc --noEmit. Tests cover the existing solver, eight claim 
 Each completed analysis opens an automatically generated candidate report. It includes candidate and company details, eligibility, conflicts, missing information, cited evidence and a recommendation derived from the analysis. Preview it in the decision report or select Download PDF. PDF creation runs in the browser. Characters outside the PDF standard font are represented by Unicode code points.
 
 To run the Microsoft Edge smoke test, set BASE_URL to the running application URL and run npm run test:edge. Microsoft Edge must be installed.
+
+## Cinematic command center
+
+Launch Intelligence System opens Claim Verification. Choose a fictional scenario and select Verify claims to view the result. Open Evidence universe in the report or Evidence Explorer to inspect records, relationships and the selected proof. Agent Network displays the latest claim-verification trace. Import documents in Custom JSON to inspect extracted fields and source categories. What-if simulations on demo reports run separately from the original records.
+
+The globe is decorative. Agent status events come from the deterministic claim-verification engine. The legacy analysis workflow does not emit the same stage stream. Browser reduced-motion settings disable continuous decorative motion.

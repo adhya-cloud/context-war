@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { analyzeClaims } from "./claim-engine.ts";
 import { CLAIM_SCENARIOS } from "./claim-scenarios.ts";
-import type { ClaimRequest, ClaimSource, ReviewedSource, Value } from "./claim-types.ts";
+import type { AnalysisEvent, ClaimRequest, ClaimSource, ReviewedSource, Value } from "./claim-types.ts";
 
 const types=new Set(["final_policy","draft_policy","university_record","erp_record","official_correction","resume","student_declaration","marksheet","message"]);
 function object(x:unknown): x is Record<string,unknown> { return !!x && typeof x==="object" && !Array.isArray(x); }
@@ -38,7 +38,7 @@ async function reviewedSources():Promise<ReviewedSource[]> {
   if (!Array.isArray(data)) throw new Error("The reviewed source registry must be an array.");
   return data as ReviewedSource[];
 }
-export async function runClaimVerification(caseId:string, input:unknown, simulation?:unknown) {
+export async function runClaimVerification(caseId:string, input:unknown, simulation?:unknown, onEvent?:(event:AnalysisEvent)=>void) {
   const req=validateRequest(input);
   const sample=!!req.scenarioId;
   if (simulation!==undefined && (!sample || !object(simulation) || !Object.values(simulation).every(value)))
@@ -47,7 +47,7 @@ export async function runClaimVerification(caseId:string, input:unknown, simulat
     source:s,verifiedIssuer:s.claimedIssuer || (s.sourceType==="final_policy"?"Sample placement office":"Sample university"),
     verificationMethod:"Fictional demo attestation",status:"reviewed",
   })) : await reviewedSources();
-  const original=analyzeClaims(caseId,req,reviewed,sample);
+  const original=analyzeClaims(caseId,req,reviewed,sample,undefined,onEvent);
   if (simulation!==undefined) return {original,simulated:analyzeClaims(caseId,req,reviewed,true,simulation as Record<string,Value>)};
   return original;
 }

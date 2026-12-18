@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity, ArrowDownRight, ArrowLeft, ArrowRight, BarChart3, BookOpen, Check,
   CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Clock3, Cpu, FileJson,
@@ -12,6 +12,9 @@ import type { ContextWarResponse } from "@/lib/types";
 import ContextWarWorkbench from "./ContextWarWorkbench";
 import { ClaimReportPanel, ClaimWorkspace } from "./ClaimVerification";
 import CaseReportPanel from "./CaseReportPanel";
+import CinematicGlobe from "./CinematicGlobe";
+import { AgentNetworkPanel } from "./AgentNetworkPanel";
+import EvidenceUniverse from "./EvidenceUniverse";
 import type { ClaimReport, ClaimRequest } from "@/lib/claim-types";
 import { loadCases, storeCase } from "@/lib/case-store";
 
@@ -45,37 +48,6 @@ function BrandMark({ small = false }: { small?: boolean }) {
     <circle cx="24" cy="25" r="3.2" fill="currentColor"/>
   </svg>;
 }
-function Orb() {
-  const dots = useMemo(() => Array.from({ length: 72 }, (_, i) => {
-    const a = i * 2.39996, r = 18 + Math.sqrt(i / 72) * 105;
-    return { x: 225 + Math.cos(a) * r * 1.35, y: 145 + Math.sin(a) * r * .86, r: i % 7 === 0 ? 2 : 1 };
-  }), []);
-  return <div className="cw-orb" aria-hidden="true">
-    <svg viewBox="0 0 450 290" fill="none">
-      <defs>
-        <radialGradient id="orbGlow"><stop stopColor="#8065ff" stopOpacity=".36"/><stop offset="1" stopColor="#7563ff" stopOpacity="0"/></radialGradient>
-        <linearGradient id="orbLine" x1="70" y1="260" x2="390" y2="20" gradientUnits="userSpaceOnUse"><stop stopColor="#3b82f6"/><stop offset=".55" stopColor="#a78bfa"/><stop offset="1" stopColor="#22d3ee"/></linearGradient>
-        <linearGradient id="orbFace" x1="190" y1="90" x2="258" y2="200" gradientUnits="userSpaceOnUse"><stop stopColor="#9f7aff" stopOpacity=".7"/><stop offset="1" stopColor="#3655cc" stopOpacity=".15"/></linearGradient>
-        <filter id="orbBlur"><feGaussianBlur stdDeviation="5"/></filter>
-      </defs>
-      <ellipse cx="225" cy="145" rx="211" ry="139" fill="url(#orbGlow)"/>
-      <g stroke="url(#orbLine)" opacity=".35">
-        <ellipse cx="225" cy="145" rx="170" ry="91" transform="rotate(-17 225 145)"/>
-        <ellipse cx="225" cy="145" rx="147" ry="76" transform="rotate(23 225 145)"/>
-        <ellipse cx="225" cy="145" rx="115" ry="120" transform="rotate(30 225 145)"/>
-        <ellipse cx="225" cy="145" rx="74" ry="126" transform="rotate(30 225 145)"/>
-        <ellipse cx="225" cy="145" rx="36" ry="126" transform="rotate(30 225 145)"/>
-        <path d="M75 177 141 73 291 65 365 163 280 226 141 207 75 177M141 73l84 72 66-80M141 207l84-62 55 81M365 163l-140-18"/>
-      </g>
-      <g fill="#a99aff">{dots.map((d,i)=><circle key={i} cx={d.x} cy={d.y} r={d.r} opacity={.28+(i%5)*.13}/>)}</g>
-      <path d="m225 88 51 29v58l-51 29-51-29v-58z" stroke="#8c6cff" strokeWidth="6" filter="url(#orbBlur)" opacity=".8"/>
-      <path d="m225 88 51 29v58l-51 29-51-29v-58z" fill="url(#orbFace)" stroke="url(#orbLine)" strokeWidth="1.8"/>
-      <path d="m174 117 51 30 51-30m-51 30v57m-26-101 51 30v57m0-87-51 30v57" stroke="#c2b3ff" strokeWidth="1.4"/>
-      {[[75,177],[141,73],[291,65],[365,163],[280,226],[141,207]].map(([x,y],i)=><g key={i}><circle cx={x} cy={y} r="7" fill="#806aff" opacity=".3" filter="url(#orbBlur)"/><circle cx={x} cy={y} r="3.4" fill={i%2 ? "#a89aff" : "#5de1f7"}/></g>)}
-    </svg>
-    <span className="cw-orb-label"><span/> EVIDENCE GRAPH</span>
-  </div>;
-}
 function Status({ decision }: { decision: ContextWarResponse["decision"] }) {
   const label = decision === "insufficient_info" ? "Insufficient info" : decision === "ineligible" ? "Ineligible" : "Eligible";
   return <span className={"cw-status " + decision}><i/>{label}</span>;
@@ -106,6 +78,8 @@ export default function CommandCenter() {
   const [documents, setDocuments] = useState(JSON.stringify(demo.documents,null,2));
   const [deterministic, setDeterministic] = useState(true);
   const [whatIf, setWhatIf] = useState(false);
+  const [toast,setToast]=useState("");
+  useEffect(()=>{if(!toast)return;const timer=setTimeout(()=>setToast(""),3500);return ()=>clearTimeout(timer);},[toast]);
   const initialized = useRef(false);
   const historyRef = useRef<Entry[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -119,6 +93,7 @@ export default function CommandCenter() {
       const entry: Entry = {key: crypto.randomUUID(), date:new Date().toISOString(), caseId:id, question:q, documents:docs, result:data as ContextWarResponse};
       const next = [entry,...historyRef.current].slice(0,50);
       historyRef.current = next; setHistory(next); saveHistory(next); setSelected(entry); setOnline(true);
+      if(open) setToast("Analysis saved to case history.");
       if (open) { setWhatIf(false); navigate("Result"); }
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to reach the API."); }
     finally { setBusy(false); }
@@ -157,7 +132,7 @@ export default function CommandCenter() {
     const entry:Entry={key:report.caseId,date:new Date().toISOString(),caseId:report.caseId,question:request.question,
       documents:report.sources.map(s=>({id:s.id,text:s.text})),result,claimReport:report,claimRequest:request};
     const next=[entry,...historyRef.current].slice(0,50);
-    historyRef.current=next;setHistory(next);saveHistory(next);setSelected(entry);setWhatIf(false);navigate("Result");
+    historyRef.current=next;setHistory(next);saveHistory(next);setSelected(entry);setWhatIf(false);setToast("Verification report saved.");navigate("Result");
   }
   function newAnalysis() {
     setCaseId("new-case"); setQuestion(""); setDocuments("[]"); navigate("New Analysis");
@@ -227,10 +202,10 @@ export default function CommandCenter() {
             <div className="cw-hero-grid"/>
             <div className="cw-hero-copy"><div className="cw-pill"><Sparkles size={13}/> CONTEXT WAR ENGINE</div>
               <h2>30 Records. 5 Proofs.<br/><em>One Verified Decision.</em></h2>
-              <p>Resolve conflicting records, identify trusted evidence, and prove every eligibility decision with up to five citations.</p>
-              <div className="cw-hero-actions"><button className="cw-btn primary" disabled={busy} onClick={()=>void run(demo.id,demo.question,demo.documents,true,true)}><Play size={15} fill="currentColor"/> {busy?"Analyzing…":"Run demo analysis"}</button>
-                <button className="cw-btn ghost" onClick={loadDemo}>Explore demo <ArrowRight size={16}/></button></div>
-            </div><Orb/>
+              <p>An evidence intelligence system that compares claims, resolves conflicting records and proves decisions with minimum sufficient evidence.</p>
+              <div className="cw-hero-actions"><button className="cw-btn primary" onClick={()=>navigate("Claim Verification")}><Sparkles size={15}/> Launch Intelligence System</button>
+                <button className="cw-btn ghost" disabled={busy} onClick={()=>void run(demo.id,demo.question,demo.documents,true,true)}><Play size={15}/> {busy?"Analyzing…":"Run demo analysis"}</button></div>
+            </div><CinematicGlobe/>
           </section>
           <div className="cw-section-head"><div><div className="cw-eyebrow">WORKSPACE OVERVIEW</div><h2>Analysis metrics</h2></div><span className="cw-muted">This browser · saved cases</span></div>
           <div className="cw-metrics">
@@ -266,11 +241,9 @@ export default function CommandCenter() {
         </>}
         {view==="Claim Verification" && <ClaimWorkspace onComplete={saveClaimReport}/>}
         {view==="Agent Network" && <>
-          <div className="cw-page-heading"><div><div className="cw-eyebrow">SYSTEM DESIGN</div><h1>Agent Network</h1><p>Explore the logical stages of the decision pipeline.</p></div></div>
-          <section className="cw-panel"><div className="cw-panel-head"><h2>Decision architecture</h2><span className="cw-pill"><Network size={13}/> 6 stages</span></div>
-            <div className="cw-stage-grid">{stages.map(([name,desc,Icon],i)=><div className="cw-stage" key={name}><span className="cw-metric-icon violet"><Icon size={21}/></span><small>STAGE {String(i+1).padStart(2,"0")}</small><h3>{name}</h3><p>{desc}</p></div>)}</div>
-            <p className="cw-muted">These are logical responsibilities of the solver. Analysis results report the engine used and its measured latency.</p>
-          </section>
+          <div className="cw-page-heading"><div><div className="cw-eyebrow">SYSTEM DESIGN</div><h1>Agent Network</h1><p>Inspect the latest claim-verification execution.</p></div>
+            <button className="cw-btn primary" onClick={()=>navigate("Claim Verification")}><Play size={15}/> Run verification</button></div>
+          <AgentNetworkPanel report={selected?.claimReport}/>
         </>}
         {view==="Case History" && <>
           <div className="cw-page-heading"><div><div className="cw-eyebrow">CASE ACTIVITY</div><h1>Case History</h1><p>Analyses saved in this browser.</p></div><button className="cw-btn primary" onClick={newAnalysis}><Plus size={16}/> New analysis</button></div>
@@ -279,19 +252,21 @@ export default function CommandCenter() {
         </>}
         {view==="Evidence Explorer" && <>
           <div className="cw-page-heading"><div><div className="cw-eyebrow">SOURCE INSPECTION</div><h1>Evidence Explorer</h1><p>{selected?"Source records for "+selected.caseId:"Select a case to inspect its records."}</p></div><button className="cw-btn ghost" onClick={()=>navigate("Case History")}>Choose case</button></div>
+          {selected&&<EvidenceUniverse key={selected.key} report={selected.claimReport} documents={docs} annotations={[...annotations.values()]} evidence={evidence} defaultOpen/>}
           <div className="cw-filter"><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search records"/><select value={filter} onChange={e=>setFilter(e.target.value)}><option value="all">All records</option><option value="cited">Cited</option><option value="ignored">Not cited</option></select></div>
           <section className="cw-panel">{filteredDocs.map(d=><button className="cw-case-row" key={d.id} onClick={()=>setPreview(d)}><span className="cw-doc-icon"><FileText size={18}/></span><span className="cw-row-title"><strong>{d.id} · {annotations.get(d.id)?.authority.replaceAll("_"," ") || "Source record"}</strong><small>{d.text}</small></span>{evidence.includes(d.id)&&<span className="cw-status eligible"><i/>Cited</span>}<ChevronRight size={16}/></button>)}{!filteredDocs.length&&<div className="cw-empty">No matching records.</div>}</section>
         </>}
         {view==="Result" && selected && result && <>
           <button className="cw-text-btn cw-back" onClick={()=>navigate("Case History")}><ArrowLeft size={15}/> Case history</button>
-          <div className="cw-page-heading"><div><div className="cw-eyebrow">VERIFIED OUTPUT</div><h1>Decision Report</h1><p>{selected.question}</p></div><button className="cw-btn ghost" onClick={()=>{if(!whatIf) setDocuments(JSON.stringify(selected.documents,null,2));setWhatIf(!whatIf);}}><FlaskConical size={16}/> What-if simulation</button></div>
+          <div className="cw-page-heading"><div><div className="cw-eyebrow">VERIFIED OUTPUT</div><h1>Decision Report</h1><p>{selected.question}</p></div>{!selected.claimReport&&<button className="cw-btn ghost" onClick={()=>{if(!whatIf) setDocuments(JSON.stringify(selected.documents,null,2));setWhatIf(!whatIf);}}><FlaskConical size={16}/> What-if simulation</button>}</div>
           {whatIf && <section className="cw-panel cw-form"><h2>What-if simulation</h2><p className="cw-muted">Edit a source record and run a separate analysis. The original remains in history.</p><textarea className="cw-code" rows={10} value={documents} onChange={e=>setDocuments(e.target.value)}/><button className="cw-btn primary" disabled={busy} onClick={()=>{try {const d=JSON.parse(documents) as Doc[]; if(!Array.isArray(d)||!d.length) throw new Error("Invalid records."); void run(selected.caseId+"-simulation",selected.question,d,true,true);}catch(e){setError(String(e));}}}>Run simulation <ArrowRight size={16}/></button></section>}
-          <div className="cw-report-grid"><section className="cw-panel"><div className="cw-eyebrow">FINAL DECISION</div><h2 className="cw-verdict"><Status decision={result.decision}/></h2><p className="cw-reason">{result.reasoning}</p><div className="cw-divider"/><div className="cw-panel-head"><h2>Minimal evidence</h2><span className="cw-muted">{evidence.length} / 5 citations</span></div>
+          <div className={"cw-report-grid cw-decision-reveal decision-"+result.decision}><section className="cw-panel"><div className="cw-eyebrow">FINAL DECISION</div><h2 className="cw-verdict"><Status decision={result.decision}/></h2><p className="cw-reason">{result.reasoning}</p><div className="cw-divider"/><div className="cw-panel-head"><h2>Minimal evidence</h2><span className="cw-muted">{evidence.length} / 5 citations</span></div>
             <div className="cw-citations">{evidence.map(id=><button key={id} onClick={()=>setPreview(docs.find(d=>d.id===id)||null)}><FileText size={15}/>{id}<ArrowRight size={14}/></button>)}</div>
           </section><section className="cw-panel"><div className="cw-eyebrow">ANALYSIS DETAILS</div><h2>Execution summary</h2><dl className="cw-details"><div><dt>Engine</dt><dd>{result.analysis?.engine || "Not reported"}</dd></div><div><dt>Latency</dt><dd>{result.analysis?.latencyMs ?? "—"} ms</dd></div><div><dt>Records</dt><dd>{docs.length}</dd></div></dl><button className="cw-text-btn" onClick={()=>navigate("Evidence Explorer")}>Inspect all sources <ArrowRight size={15}/></button></section></div>
           {!!result.analysis?.conflicts?.length && <section className="cw-panel"><h2>Conflict report</h2>{result.analysis.conflicts.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {!!result.analysis?.missingCriteria?.length && <section className="cw-panel"><h2>Missing criteria</h2>{result.analysis.missingCriteria.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {selected.claimReport && <ClaimReportPanel key={selected.key} report={selected.claimReport} request={selected.claimRequest}/>}
+          <EvidenceUniverse key={"universe-"+selected.key} report={selected.claimReport} documents={docs} annotations={[...annotations.values()]} evidence={evidence}/>
           <CaseReportPanel key={"report-"+selected.key} input={selected}/>
         </>}
         {view==="Test Lab" && <div className="cw-lab"><ContextWarWorkbench/></div>}
@@ -308,6 +283,7 @@ export default function CommandCenter() {
       {history.filter(h=>(h.caseId+" "+h.question).toLowerCase().includes(query.toLowerCase())).slice(0,8).map(h=><button className="cw-case-row" key={h.key} onClick={()=>openEntry(h)}><FileText size={17}/><span className="cw-row-title"><strong>{h.caseId}</strong><small>{h.question}</small></span><ChevronRight size={16}/></button>)}
     </section></div>}
     {preview && <div className="cw-overlay" onClick={()=>setPreview(null)}><section className="cw-modal" role="dialog" aria-modal="true" aria-label="Source record" onClick={e=>e.stopPropagation()}><div className="cw-panel-head"><h2>Source {preview.id}</h2><button className="cw-icon" onClick={()=>setPreview(null)}><X size={18}/></button></div><p className="cw-reason">{preview.text}</p></section></div>}
+    {toast&&<div className="cw-toast" role="status"><CheckCircle2 size={17}/>{toast}<button aria-label="Dismiss notification" onClick={()=>setToast("")}><X size={15}/></button></div>}
   </div>;
 }
 

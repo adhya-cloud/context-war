@@ -50,6 +50,12 @@ export interface ClaimRequest {
   scenarioId?: string;
   sources?: ClaimSource[];
 }
+export interface AnalysisEvent {
+  stage: string;
+  state: "start" | "complete" | "error";
+  timestamp: string;
+  durationMs?: number;
+}
 export interface ClaimReport {
   caseId: string;
   decision: "eligible" | "not_eligible" | "insufficient_information";
@@ -61,7 +67,7 @@ export interface ClaimReport {
   conditions: Array<{field: string; op: Requirement["op"]; expected: Requirement["value"]; actual?: Value; status: "pass" | "fail" | "unknown"; reason: string; sourceIds: string[]}>;
   conflicts: string[];
   missingCriteria: string[];
-  trace: Array<{stage: string; durationMs: number}>;
+  trace: Array<{stage: string; durationMs: number; startedAt?: string}>;
   demo: boolean;
   proofVerified: boolean;
   limitation?: string;
