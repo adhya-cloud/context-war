@@ -5,9 +5,9 @@ import type { AnalysisEvent, ClaimReport } from "@/lib/claim-types";
 import type { VisualEdge, VisualNode } from "./FlowCanvas";
 const Flow=dynamic(()=>import("./FlowCanvas"),{ssr:false,loading:()=> <div className="cw-flow-loading">Loading network…</div>});
 const agents=[
-  {id:"document",name:"Document intelligence",description:"Extracts fields from the submitted source records.",stages:["Document intelligence"]},
+  {id:"document",name:"Document intelligence",description:"Ingests, classifies and extracts fields from the submitted source records.",stages:["Document ingestion","Document intelligence","Document classification"]},
   {id:"authority",name:"Authority resolver",description:"Resolves source attestations, corrections and applicable facts.",stages:["Source provenance","Correction resolution","Verified fact resolution"]},
-  {id:"claim",name:"Claim verification",description:"Compares submitted claims with applicable attested values.",stages:["Claim comparison"]},
+  {id:"claim",name:"Claim verification",description:"Extracts submitted claims and compares them with applicable attested values.",stages:["Claim extraction","Claim comparison"]},
   {id:"conflict",name:"Conflict detection",description:"Identifies disagreements between applicable institutional records.",stages:["Conflict detection"]},
   {id:"reasoning",name:"Eligibility reasoning",description:"Evaluates the applicable policy requirements.",stages:["Eligibility evaluation"]},
   {id:"evidence",name:"Evidence optimizer",description:"Finds a bounded proof and checks its coverage.",stages:["Minimum evidence optimization","Independent proof check"]},

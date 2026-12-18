@@ -5,6 +5,7 @@ import type { ClaimReport, ClaimSource } from "@/lib/claim-types";
 import type { RecordAnnotation } from "@/lib/types";
 import { extractFields } from "@/lib/claim-extraction";
 import type { VisualEdge, VisualNode } from "./FlowCanvas";
+import AnimatedCount from "./AnimatedCount";
 const Flow=dynamic(()=>import("./FlowCanvas"),{ssr:false,loading:()=> <div className="cw-flow-loading">Loading evidence graph…</div>});
 type Doc={id:string;text:string};
 type Source=Doc & {sourceType?:string;authentication?:string;recordStatus?:string;supersedes?:string;academicPeriod?:string;verifiedIssuer?:string;claimedIssuer?:string};
@@ -40,7 +41,7 @@ export default function EvidenceUniverse({report,documents=[],annotations=[],evi
   return <section className="cw-panel cw-universe">
     <div className="cw-panel-head"><div><div className="cw-eyebrow">INTERACTIVE SOURCE MAP</div><h2>Evidence universe</h2></div>
       <button className="cw-btn ghost" onClick={()=>setOpen(!open)}>{open?"Close graph":"Open graph"}</button></div>
-    <div className="cw-proof-count"><strong>{proof.length} / {records.length}</strong><span> records selected for the decision</span></div>
+    <div className="cw-proof-count"><strong><AnimatedCount value={proof.length}/> / {records.length}</strong><span> records selected for the decision</span></div>
     {open&&<><p className="cw-muted">Select a record to inspect it. Drag to pan, use the controls to zoom. {records.length>30?"The first 30 records are shown.":""}</p>
       <Flow nodes={nodes} edges={edges} onSelect={setSelected} mini/>
       {source&&<div className="cw-node-detail"><strong>{source.id} · {(source.sourceType||"source").replaceAll("_"," ")}</strong>

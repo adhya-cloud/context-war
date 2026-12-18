@@ -77,13 +77,16 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
       throw error;
     }
   }
-  const input=req.sources ?? [];
+  const input=step("Document ingestion",()=>[...(req.sources??[])]);
   const extracted=step("Document intelligence",()=>new Map(input.map(s=>[s.id,extractFields(s)])));
+  const classification=step("Document classification",()=>new Map(input.map(s=>[s.id,
+    SUBMITTED.has(s.sourceType)?"submitted":s.sourceType==="message"?"message":"institutional"
+  ])));
   const sources=step("Source provenance",()=>input.map((s):SourceInfo=>{
     const match=reviewed.find(r=>r.status==="reviewed" && !!r.verifiedIssuer && !!r.verificationMethod && sameSource(s,r.source));
     const scoped=(!s.studentId || norm(s.studentId)===norm(req.studentId)) && (!s.company || norm(s.company)===norm(req.company))
       && (!s.academicPeriod || norm(s.academicPeriod)===norm(req.academicPeriod));
-    const attested=!!match && !SUBMITTED.has(s.sourceType) && s.sourceType!=="message";
+    const attested=!!match && classification.get(s.id)==="institutional";
     return {...s,authentication:attested ? (sample?"sample_attestation":"reviewed_attestation") : "unverified",
       verifiedIssuer:attested?match?.verifiedIssuer:undefined,verificationMethod:attested?match?.verificationMethod:undefined,recordStatus:scoped?"active":"out_of_scope"};
   }));
@@ -121,7 +124,8 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
       facts.set(field,[{id,value}]);
     }
   }
-  const claims=step("Claim comparison",()=>sources.filter(s=>SUBMITTED.has(s.sourceType)).flatMap(s=>extractClaims(s).map((c):ClaimFinding=>{
+  const extractedClaims=step("Claim extraction",()=>sources.filter(s=>SUBMITTED.has(s.sourceType)).flatMap(s=>extractClaims(s).map(c=>({s,c}))));
+  const claims=step("Claim comparison",()=>extractedClaims.map(({s,c}):ClaimFinding=>{
     let status:ClaimFinding["status"]="unverified", reason="No applicable attested institutional record is available.";
     let verifiedValue:Value|undefined, verifiedSourceIds:string[]=[];
     const aligned=!!c.studentId && norm(c.studentId)===norm(req.studentId) && !!c.academicPeriod && norm(c.academicPeriod)===norm(req.academicPeriod);
@@ -143,7 +147,7 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
     }
     return {...c,status,verifiedValue,verifiedSourceIds,reason,requiresHumanReview:status!=="verified" && status!=="superseded",
       mismatchProof:status==="mismatch"?[c.sourceId,verifiedSourceIds[0]]:[]};
-  })));
+  }));
   const conflictingFields=step("Conflict detection",()=>new Set([...facts].filter(([field,values])=>values.some(v=>!sameValue(field,v.value,values[0].value))).map(([field])=>field)));
   const policies=active.filter(s=>s.sourceType==="final_policy" && norm(s.company)===norm(req.company) && s.requirements?.length);
   const conditions=step("Eligibility evaluation",()=>{

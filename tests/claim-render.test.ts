@@ -22,7 +22,7 @@ test("claim verification UI renders real report values and demo choices",async()
   mod.filename=filename;
   mod.paths=createRequire(import.meta.url).resolve.paths("react") ?? [];
   const originalRequire=mod.require.bind(mod);
-  mod.require=(id:string)=>id==="./AgentNetworkPanel"?{AgentNetworkPanel:()=>null}:originalRequire(id);
+  mod.require=(id:string)=>id==="./AgentNetworkPanel"?{AgentNetworkPanel:()=>null}:id==="./AnimatedCount"?(({value}:{value:number})=>value):originalRequire(id);
   (mod as unknown as {_compile:(code:string,name:string)=>void})._compile(compiled,filename);
   const {ClaimReportPanel,ClaimWorkspace}=mod.exports;
   const result=await runClaimVerification("render",{scenarioId:"mismatch"}) as ClaimReport;

@@ -304,7 +304,7 @@ export default function ContextWarWorkbench() {
         </div>
       </header>
 
-      <main id="main-content" className="flex-1 space-y-8">
+      <section aria-label="Test workbench" className="flex-1 space-y-8">
         {/* Preset Selector */}
         <section aria-labelledby="presets-heading">
           <div className="mb-3 flex items-center justify-between">
@@ -732,7 +732,7 @@ export default function ContextWarWorkbench() {
             </table>
           </div>
         </section>
-      </main>
+      </section>
 
       <footer className="mt-10 border-t border-slate-800 pt-5 text-xs text-slate-400">
         Built by Team <strong>CELESTIAL X</strong> (`adhya-cloud`, `nityashrivastav10-hash`,

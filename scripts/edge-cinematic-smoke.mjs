@@ -10,7 +10,7 @@ try {
   await page.locator(".cw-cinematic-globe canvas").waitFor();
   for(const name of ["New Analysis","Agent Network","Evidence Explorer","Claim Verification","Case History","Test Lab","Settings"]) {
     await page.getByRole("button",{name,exact:true}).first().click();
-    await page.locator("main").waitFor();
+    await page.locator("#main-content").first().waitFor();
   }
   await page.getByRole("button",{name:"Claim Verification",exact:true}).click();
   await page.getByRole("button",{name:"Verify claims",exact:true}).click();

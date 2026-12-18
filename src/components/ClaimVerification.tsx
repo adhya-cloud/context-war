@@ -8,6 +8,7 @@ import { streamClaimAnalysis } from "@/lib/claim-stream";
 import { extractFields } from "@/lib/claim-extraction";
 import type { AnalysisEvent } from "@/lib/claim-types";
 import { AgentNetworkPanel } from "./AgentNetworkPanel";
+import AnimatedCount from "./AnimatedCount";
 
 const labels:Record<string,string>={cgpa:"CGPA",activeBacklogs:"Active backlogs",tenthPercentage:"10th percentage",twelfthPercentage:"12th percentage",graduationYear:"Graduation year"};
 const label=(s:string)=>labels[s] || s.replace(/([A-Z])/g," $1").replace(/^./,x=>x.toUpperCase());
@@ -58,7 +59,7 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
   return <section className="cw-panel cw-claim-panel">
     <div className="cw-panel-head"><div><div className="cw-eyebrow">EVIDENCE INTELLIGENCE</div><h2>Student Claim Verification</h2></div><span className="cw-pill"><ShieldCheck size={13}/>{report.demo?"Fictional demo":"Attestation-based"}</span></div>
     <p className="cw-muted">Source attestations are supplied by the demo dataset or a configured reviewed-source registry. No university connection is implied.</p>
-    <div className="cw-claim-stats">{[["Total claims",report.claims.length],["Verified",counts("verified")],["Mismatch",counts("mismatch")],["Unverified",counts("unverified")+counts("pending_external_verification")],["Conflicting",counts("conflicting")],["Pending review",pending]].map(([l,n])=><div key={l}><strong>{n}</strong><span>{l}</span></div>)}</div>
+    <div className="cw-claim-stats">{[["Total claims",report.claims.length],["Verified",counts("verified")],["Mismatch",counts("mismatch")],["Unverified",counts("unverified")+counts("pending_external_verification")],["Conflicting",counts("conflicting")],["Pending review",pending]].map(([l,n])=><div key={l}><strong><AnimatedCount value={Number(n)}/></strong><span>{l}</span></div>)}</div>
     {spotlight && <div className={"cw-claim-reveal reveal-"+spotlight.status} key={spotlight.sourceId+spotlight.field}>
       <div><small>SUBMITTED · {spotlight.sourceId}</small><strong>{display(spotlight.value)}</strong><span>{label(spotlight.field)}</span></div>
       <div className="cw-scan-link" aria-hidden="true"><i/></div>
