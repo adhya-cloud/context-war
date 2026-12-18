@@ -1,5 +1,5 @@
-import ContextWarWorkbench from "@/components/ContextWarWorkbench";
+import CommandCenter from "@/components/CommandCenter";
 
 export default function HomePage() {
-  return <ContextWarWorkbench />;
+  return <CommandCenter />;
 }

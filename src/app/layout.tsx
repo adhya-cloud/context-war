@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import "./command-center.css";
 
 export const metadata: Metadata = {
   title: "Context War — Campus Placement Adjudicator | CELESTIAL X",
