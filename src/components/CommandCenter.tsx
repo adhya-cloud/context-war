@@ -11,6 +11,7 @@ import { SAMPLE_CASES } from "@/lib/sample-cases";
 import type { ContextWarResponse } from "@/lib/types";
 import ContextWarWorkbench from "./ContextWarWorkbench";
 import { ClaimReportPanel, ClaimWorkspace } from "./ClaimVerification";
+import CaseReportPanel from "./CaseReportPanel";
 import type { ClaimReport, ClaimRequest } from "@/lib/claim-types";
 import { loadCases, storeCase } from "@/lib/case-store";
 
@@ -291,6 +292,7 @@ export default function CommandCenter() {
           {!!result.analysis?.conflicts?.length && <section className="cw-panel"><h2>Conflict report</h2>{result.analysis.conflicts.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {!!result.analysis?.missingCriteria?.length && <section className="cw-panel"><h2>Missing criteria</h2>{result.analysis.missingCriteria.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {selected.claimReport && <ClaimReportPanel key={selected.key} report={selected.claimReport} request={selected.claimRequest}/>}
+          <CaseReportPanel key={"report-"+selected.key} input={selected}/>
         </>}
         {view==="Test Lab" && <div className="cw-lab"><ContextWarWorkbench/></div>}
         {view==="Settings" && <>

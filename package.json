@@ -7,7 +7,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/context-war.test.ts tests/claims.test.ts tests/claim-render.test.ts tests/document-extraction.test.ts"
+    "test:edge": "node scripts/edge-report-smoke.mjs",
+    "test": "node --experimental-strip-types --test tests/context-war.test.ts tests/claims.test.ts tests/claim-render.test.ts tests/document-extraction.test.ts tests/case-report.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",
@@ -15,6 +16,7 @@
     "lucide-react": "^0.511.0",
     "mammoth": "^1.13.1",
     "next": "^16.0.0",
+    "pdf-lib": "^1.17.1",
     "pdf-parse": "^2.4.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
@@ -25,6 +27,7 @@
     "@types/node": "^22.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0"
   }

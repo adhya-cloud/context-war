@@ -54,3 +54,9 @@ Text extraction does not include OCR. Scanned images need transcription. Text ex
 ## Checks
 
 Run npm test and npx tsc --noEmit. Tests cover the existing solver, eight claim scenarios, proof bounds, simulation isolation, server-side rendering and PDF/DOCX/TXT/CSV extraction.
+
+## Candidate case reports
+
+Each completed analysis opens an automatically generated candidate report. It includes candidate and company details, eligibility, conflicts, missing information, cited evidence and a recommendation derived from the analysis. Preview it in the decision report or select Download PDF. PDF creation runs in the browser. Characters outside the PDF standard font are represented by Unicode code points.
+
+To run the Microsoft Edge smoke test, set BASE_URL to the running application URL and run npm run test:edge. Microsoft Edge must be installed.

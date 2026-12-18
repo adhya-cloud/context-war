@@ -93,3 +93,17 @@ This log documents our intentional architecture, prompt steering, verification c
 **Implementation:** OpenAI Codex retained the existing Next.js architecture and added a claim verification workspace, source explorer, review markers and eight fictional scenarios. The deterministic engine resolves applicable attested facts, separates mismatch proof from eligibility proof, and checks a minimum set of up to five records. The document extractor supports PDF, DOCX, TXT and CSV. Browser-local IndexedDB stores case history and review markers.
 
 **Verification:** Existing and new automated tests cover the eight scenarios, evidence bounds, simulated changes, document extraction and rendered claim UI. TypeScript checking is included in release verification. External university verification and a shared server database are not configured.
+
+---
+
+## Phase 6: Automatic Candidate Case Reports
+
+### Prompt 8 — Case Report and PDF Download
+**User direction:** Generate a report for each candidate with candidate details, eligibility status, conflicting records, missing documents, supporting evidence and a final recommendation. Include PDF download and use Microsoft Edge for testing.
+
+**Implementation:** Added an automatically assembled report to the decision view for both legacy and claim-verification analyses. Reports use the saved decision and source evidence. PDF generation runs locally in the browser. An Edge smoke test covers the preview and download.
+
+**Verification:** Added report content and PDF text-extraction tests. All 16 automated tests and TypeScript checks passed. The Edge smoke test is run separately against the deployed site.
+
+### Production PDF extraction correction
+The first production document extraction request failed because the PDF runtime dependency was absent from the server bundle. Commit `bbc34ca` added explicit runtime dependency tracing and initialization. The subsequent production PDF extraction check passed.
