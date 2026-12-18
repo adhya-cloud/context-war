@@ -1,10 +1,14 @@
-import { PDFParse } from "pdf-parse";
 import mammoth from "mammoth";
 
 export async function extractDocument(name:string,bytes:Uint8Array):Promise<string> {
   const extension=name.toLowerCase().split(".").pop();
   const buffer=Buffer.from(bytes);
   if (extension==="pdf") {
+    const canvas=await import("@napi-rs/canvas");
+    for (const key of ["DOMMatrix","ImageData","Path2D"] as const) {
+      if (!Reflect.get(globalThis,key)) Object.defineProperty(globalThis,key,{value:canvas[key],configurable:true,writable:true});
+    }
+    const { PDFParse }=await import("pdf-parse");
     const parser=new PDFParse({data:new Uint8Array(buffer)});
     try { return (await parser.getText()).text.trim(); } finally { await parser.destroy(); }
   }
