@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
-import { AlertCircle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, FlaskConical, ShieldCheck, X } from "lucide-react";
-import { CLAIM_SCENARIOS } from "@/lib/claim-scenarios";
+import { AlertCircle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, FlaskConical, ShieldAlert, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ADVERSARIAL_SCENARIO_IDS, CLAIM_SCENARIOS } from "@/lib/claim-scenarios";
 import type { ClaimReport, ClaimRequest, SourceInfo, SourceType, Value } from "@/lib/claim-types";
 import { loadReviews, storeReview } from "@/lib/case-store";
 import { streamClaimAnalysis } from "@/lib/claim-stream";
@@ -9,6 +9,7 @@ import { extractFields } from "@/lib/claim-extraction";
 import type { AnalysisEvent } from "@/lib/claim-types";
 import { AgentNetworkPanel } from "./AgentNetworkPanel";
 import AnimatedCount from "./AnimatedCount";
+import CaseBuilder from "./CaseBuilder";
 
 const labels:Record<string,string>={cgpa:"CGPA",activeBacklogs:"Active backlogs",tenthPercentage:"10th percentage",twelfthPercentage:"12th percentage",graduationYear:"Graduation year"};
 const label=(s:string)=>labels[s] || s.replace(/([A-Z])/g," $1").replace(/^./,x=>x.toUpperCase());
@@ -31,6 +32,21 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
   const [simulation,setSimulation]=useState<ClaimReport|null>(null);
   const [error,setError]=useState("");
   const [loading,setLoading]=useState(false);
+  const [explain,setExplain]=useState<{explanation:string;nextSteps:string[]}|null>(null);
+  const [explainNote,setExplainNote]=useState("");
+  const [explaining,setExplaining]=useState(false);
+  async function explainWithAi() {
+    if(!request) return;
+    setExplaining(true);setExplainNote("");
+    try {
+      const body=request.scenarioId?{scenarioId:request.scenarioId}:{...request};
+      const response=await fetch("/api/ai/explain",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({request:body})});
+      const data=await response.json();
+      if(response.status===503) {setExplainNote("AI summaries are not enabled on this deployment. The decision above is computed without AI.");return;}
+      if(!response.ok) throw new Error(data.error||"The summary could not be produced.");
+      setExplain(data);
+    } catch(e) {setExplainNote(e instanceof Error?e.message:"The summary could not be produced.");} finally {setExplaining(false);}
+  }
   useEffect(()=>{
     void loadReviews(report.caseId).then(events=>setReviewed(events.map(e=>String(e.claimIndex)))).catch(()=>{});
   },[report.caseId]);
@@ -57,8 +73,9 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
   const chosen=finding===null?null:report.claims[finding];
   const spotlight=report.claims.find(c=>c.status==="mismatch"||c.status==="conflicting")||report.claims[0];
   return <section className="cw-panel cw-claim-panel">
-    <div className="cw-panel-head"><div><div className="cw-eyebrow">EVIDENCE INTELLIGENCE</div><h2>Student Claim Verification</h2></div><span className="cw-pill"><ShieldCheck size={13}/>{report.demo?"Fictional demo":"Attestation-based"}</span></div>
+    <div className="cw-panel-head"><div><div className="cw-eyebrow">EVIDENCE INTELLIGENCE</div><h2>Student Claim Verification</h2></div><span className="cw-pill"><ShieldCheck size={13}/>{report.demo?"Fictional demo":report.provisional?"Provisional":"Attestation-based"}</span></div>
     <p className="cw-muted">Source attestations are supplied by the demo dataset or a configured reviewed-source registry. No university connection is implied.</p>
+    {report.provisional && <div className="cw-provisional" role="note"><ShieldAlert size={16}/><span><strong>Provisional result.</strong> This decision relies on records entered by the requester. No university or placement office has reviewed them, so confirm them with the issuing office before acting.</span></div>}
     <div className="cw-claim-stats">{[["Total claims",report.claims.length],["Verified",counts("verified")],["Mismatch",counts("mismatch")],["Unverified",counts("unverified")+counts("pending_external_verification")],["Conflicting",counts("conflicting")],["Pending review",pending]].map(([l,n])=><div key={l}><strong><AnimatedCount value={Number(n)}/></strong><span>{l}</span></div>)}</div>
     {spotlight && <div className={"cw-claim-reveal reveal-"+spotlight.status} key={spotlight.sourceId+spotlight.field}>
       <div><small>SUBMITTED · {spotlight.sourceId}</small><strong>{display(spotlight.value)}</strong><span>{label(spotlight.field)}</span></div>
@@ -66,6 +83,9 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
       <div><small>ATTESTED · {spotlight.verifiedSourceIds.join(", ")||"UNAVAILABLE"}</small><strong>{display(spotlight.verifiedValue)}</strong><span>{label(spotlight.field)}</span></div>
       <div className="cw-reveal-status"><Badge status={spotlight.status}/><p>{spotlight.reason}</p></div>
     </div>}
+    {request && <div className="cw-ai-summary"><div><button className="cw-btn ghost" disabled={explaining} onClick={()=>void explainWithAi()}><Sparkles size={16}/>{explaining?"Writing summary…":"Explain in plain language"}</button></div>
+      {explainNote&&<p className="cw-muted" role="status">{explainNote}</p>}
+      {explain&&<div className="cw-ai-card"><p>{explain.explanation}</p>{!!explain.nextSteps.length&&<ul>{explain.nextSteps.map(step=><li key={step}>{step}</li>)}</ul>}<small>AI-written summary. The decision itself is computed by the deterministic engine.</small></div>}</div>}
     <div className="cw-tabs">{([["claims","Claim comparison"],["sources","Source explorer"],["proof","Decision proof"]] as const).map(([id,name])=><button key={id} className={tab===id?"active":""} onClick={()=>setTab(id)}>{name}</button>)}</div>
     {tab==="claims" && <div className="cw-table-wrap"><table className="cw-claim-table"><thead><tr><th>Attribute</th><th>Claim</th><th>Verified value</th><th>Sources</th><th>Status</th><th>Action</th></tr></thead><tbody>{report.claims.map((c,i)=><tr key={i}><td>{label(c.field)}</td><td>{display(c.value)}</td><td>{display(c.verifiedValue)}</td><td>{c.sourceId}{c.verifiedSourceIds.length?" / "+c.verifiedSourceIds.join(", "):""}</td><td><Badge status={c.status}/></td><td><button className="cw-text-btn" onClick={()=>setFinding(i)}>{reviewed.includes(String(i))?"Reviewed":"Inspect"} <ArrowRight size={14}/></button></td></tr>)}</tbody></table>{!report.claims.length&&<p className="cw-empty">No submitted claims were extracted.</p>}</div>}
     {tab==="sources" && <div className="cw-source-list">{report.sources.map(s=><button className="cw-case-row" key={s.id} onClick={()=>setSource(s)}><span className="cw-doc-icon"><FileText size={17}/></span><span className="cw-row-title"><strong>{s.id} · {pretty(s.sourceType)}</strong><small>{s.verifiedIssuer||s.claimedIssuer||"Issuer unconfirmed"} · {s.academicPeriod||"Period unspecified"}</small></span><Badge status={s.recordStatus}/><ArrowRight size={15}/></button>)}</div>}
@@ -104,17 +124,18 @@ export function ClaimReportPanel({report,request}:{report:ClaimReport;request?:C
 
 export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRequest)=>void}) {
   const [scenario,setScenario]=useState("mismatch");
-  const [custom,setCustom]=useState(false);
+  const [mode,setMode]=useState<"demo"|"builder"|"json">("demo");
+  const custom=mode!=="demo";
   const [json,setJson]=useState(JSON.stringify(CLAIM_SCENARIOS[0].request,null,2));
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [sourceType,setSourceType]=useState<SourceType>("resume");
   const [events,setEvents]=useState<AnalysisEvent[]>([]);
-  const [imports,setImports]=useState<Array<{name:string;status:string;text?:string;fields?:Record<string,Value>;category:SourceType}>>([]);
+  const [imports,setImports]=useState<Array<{uid:string;name:string;status:string;text?:string;fields?:Record<string,Value>;category:SourceType;sourceId?:string;suggested?:Record<string,Value>;applied?:boolean}>>([]);
   async function importDocument(file?:File) {
     if(!file) return;
     setBusy(true);setError("");
-    const item={name:file.name,status:"scanning",category:sourceType};
+    const item={uid:crypto.randomUUID(),name:file.name,status:"scanning",category:sourceType};
     setImports(old=>[item,...old].slice(0,8));
     try {
       const req=JSON.parse(json) as ClaimRequest;
@@ -129,9 +150,9 @@ export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRe
         const response=await fetch("/api/documents/extract",{method:"POST",body:form});
         const data=await response.json();if(!response.ok) throw new Error(data.error||"Extraction failed.");
         const fields=extractFields({id:"preview",text:data.text,sourceType});
-        setImports(old=>old.map(x=>x===item?{...item,status:"extracted",text:data.text,fields}:x));
         const sources=req.sources??[];
         let n=1;while(sources.some(s=>s.id==="D"+n)) n++;
+        setImports(old=>old.map(x=>x===item?{...item,status:"extracted",text:data.text,fields,sourceId:"D"+n}:x));
         const policy=sourceType==="final_policy" || sourceType==="draft_policy";
         req.sources=[...sources,{id:"D"+n,text:data.text,sourceType,...(policy?{company:req.company}:{studentId:req.studentId,academicPeriod:req.academicPeriod})}];
       }
@@ -139,10 +160,40 @@ export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRe
       if(file.name.toLowerCase().endsWith(".json")) setImports(old=>old.map(x=>x===item?{...item,status:"imported"}:x));
     } catch(e) {setImports(old=>old.map(x=>x===item?{...item,status:"failed"}:x));setError(e instanceof Error?e.message:"Import failed.");} finally {setBusy(false);}
   }
-  async function run() {
+  function setTrust(provisional:boolean) {
+    try {
+      const req=JSON.parse(json) as ClaimRequest;
+      req.trustMode=provisional?"provisional":"reviewed";
+      setJson(JSON.stringify(req,null,2));setError("");
+    } catch { setError("Fix the JSON before changing the trust mode."); }
+  }
+  const provisionalJson=(()=>{try {return (JSON.parse(json) as ClaimRequest).trustMode==="provisional";} catch {return false;}})();
+  async function suggest(uid:string) {
+    const item=imports.find(x=>x.uid===uid);
+    if(!item?.text) return;
+    setError("");
+    try {
+      const response=await fetch("/api/ai/suggest-fields",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text:item.text})});
+      const data=await response.json();
+      if(response.status===503) throw new Error("AI field suggestions are not enabled on this deployment.");
+      if(!response.ok) throw new Error(data.error||"Suggestions are unavailable right now.");
+      setImports(old=>old.map(x=>x.uid===uid?{...x,suggested:data.fields as Record<string,Value>}:x));
+    } catch(e) {setError(e instanceof Error?e.message:"Suggestions are unavailable right now.");}
+  }
+  function applySuggestion(uid:string) {
+    const item=imports.find(x=>x.uid===uid);
+    if(!item?.suggested || !item.sourceId) return;
+    try {
+      const req=JSON.parse(json) as ClaimRequest;
+      req.sources=(req.sources??[]).map(src=>src.id===item.sourceId?{...src,fields:{...(src.fields??{}),...item.suggested}}:src);
+      setJson(JSON.stringify(req,null,2));
+      setImports(old=>old.map(x=>x.uid===uid?{...x,applied:true}:x));
+    } catch { setError("Fix the JSON before applying suggestions."); }
+  }
+  async function run(override?:ClaimRequest) {
     setBusy(true);setError("");setEvents([]);
     try {
-      const req:ClaimRequest=custom?JSON.parse(json):{scenarioId:scenario,question:"",studentId:"",company:""};
+      const req:ClaimRequest=override??(custom?JSON.parse(json):{scenarioId:scenario,question:"",studentId:"",company:""});
       if(custom) delete req.scenarioId;
       const id="claims-"+crypto.randomUUID();
       const data=await streamClaimAnalysis(id,req,event=>setEvents(old=>[...old,event]));
@@ -152,23 +203,31 @@ export function ClaimWorkspace({onComplete}:{onComplete:(r:ClaimReport,q:ClaimRe
   }
   return <><div className="cw-page-heading"><div><div className="cw-eyebrow">CLAIM INTELLIGENCE</div><h1>Claim Verification</h1><p>Compare student-submitted claims with applicable institutional attestations.</p></div></div>
     <section className="cw-panel cw-form"><div className="cw-panel-head"><h2>Verification workspace</h2><span className="cw-pill">CELESTIAL X</span></div>
-      <div className="cw-tabs"><button className={!custom?"active":""} onClick={()=>setCustom(false)}>Demo scenarios</button><button className={custom?"active":""} onClick={()=>setCustom(true)}>Custom JSON</button></div>
-      {!custom ? <><label>Scenario<select value={scenario} onChange={e=>setScenario(e.target.value)}>{CLAIM_SCENARIOS.map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</select></label>
-        <p className="cw-muted">All records in these scenarios are fictional sample attestations.</p></> :
+      <div className="cw-tabs"><button className={mode==="demo"?"active":""} onClick={()=>setMode("demo")}>Demo scenarios</button><button className={mode==="builder"?"active":""} onClick={()=>setMode("builder")}>Guided builder</button><button className={mode==="json"?"active":""} onClick={()=>setMode("json")}>Custom JSON</button></div>
+      {mode==="demo" ? <><label>Scenario<select value={scenario} onChange={e=>setScenario(e.target.value)}>
+          <optgroup label="Core scenarios">{CLAIM_SCENARIOS.filter(s=>!ADVERSARIAL_SCENARIO_IDS.has(s.id)).map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</optgroup>
+          <optgroup label="Try to trick it">{CLAIM_SCENARIOS.filter(s=>ADVERSARIAL_SCENARIO_IDS.has(s.id)).map(s=><option key={s.id} value={s.id}>{s.title}</option>)}</optgroup></select></label>
+        <p className="cw-muted">All records in these scenarios are fictional sample attestations. The last group tests whether hidden instructions, forged labels or another student's records can change the outcome. They cannot.</p></> :
+        mode==="builder" ? <CaseBuilder busy={busy} onRun={r=>void run(r)}/> :
         <><label>Imported source category<select value={sourceType} onChange={e=>setSourceType(e.target.value as SourceType)}>{["resume","student_declaration","marksheet","university_record","erp_record","official_correction","final_policy","draft_policy","message"].map(t=><option key={t} value={t}>{pretty(t)}</option>)}</select></label>
           <label className="cw-upload" onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();void importDocument(e.dataTransfer.files[0]);}}>
             <FileText size={20}/> Import PDF, DOCX, TXT, CSV or JSON
             <input type="file" accept=".pdf,.docx,.txt,.csv,.json" disabled={busy} onChange={e=>void importDocument(e.target.files?.[0])}/>
           </label>
-          <label>Case request<textarea className="cw-code" rows={16} value={json} onChange={e=>setJson(e.target.value)}/></label><p className="cw-muted">Edit the student, period and policy requirements before running. Custom sources require a matching reviewed-source registry entry to influence eligibility. Extracted text is sent to the app for processing.</p></>}
+          <label className="cw-toggle"><input type="checkbox" checked={provisionalJson} onChange={e=>setTrust(e.target.checked)}/> Provisional mode: use the records below as evidence and label the result provisional</label>
+          <label>Case request<textarea className="cw-code" rows={16} value={json} onChange={e=>setJson(e.target.value)}/></label><p className="cw-muted">Edit the student, period and policy requirements before running. Without provisional mode, custom sources need a matching reviewed-source registry entry to influence eligibility. Extracted text is sent to the app for processing.</p></>}
       {error&&<div className="cw-error" role="alert"><AlertCircle size={16}/> {error}</div>}
       {!!imports.length&&<div className="cw-import-list">{imports.map((item,i)=><details key={item.name+i} className={"cw-import-card "+(item.status==="scanning"?"scanning":"")}>
         <summary><FileText size={16}/><strong>{item.name}</strong><Badge status={item.status}/></summary>
         <p className="cw-muted">Selected category · {pretty(item.category)}</p>
         {!!item.fields&&<div className="cw-field-chips">{Object.entries(item.fields).map(([k,v])=><span key={k}>{label(k)} · {String(v)}</span>)}</div>}
         {item.text&&<p className="cw-source-text">{item.text}</p>}
+        {item.text&&item.sourceId&&<div className="cw-ai-suggest"><button type="button" className="cw-btn ghost" onClick={()=>void suggest(item.uid)}><Sparkles size={15}/> Suggest fields with AI</button>
+          {item.suggested&&(Object.keys(item.suggested).length?<><div className="cw-field-chips">{Object.entries(item.suggested).map(([k,v])=><span key={k}>{label(k)} · {String(v)}</span>)}</div>
+            <button type="button" className="cw-btn ghost" disabled={item.applied} onClick={()=>applySuggestion(item.uid)}>{item.applied?"Applied to "+item.sourceId:"Use these fields"}</button>
+            <span className="cw-muted">AI-suggested. Check them against the document first.</span></>:<span className="cw-muted">No fields were found in this text.</span>)}</div>}
       </details>)}</div>}
-      <button className="cw-btn primary" disabled={busy} onClick={()=>void run()}><CheckCircle2 size={16}/>{busy?"Verifying…":"Verify claims"}</button>
+      {mode!=="builder"&&<button className="cw-btn primary" disabled={busy} onClick={()=>void run()}><CheckCircle2 size={16}/>{busy?"Verifying…":"Verify claims"}</button>}
     </section>
     {!!events.length&&<AgentNetworkPanel events={events}/>}
   </>;

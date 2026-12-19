@@ -87,7 +87,7 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
     const scoped=(!s.studentId || norm(s.studentId)===norm(req.studentId)) && (!s.company || norm(s.company)===norm(req.company))
       && (!s.academicPeriod || norm(s.academicPeriod)===norm(req.academicPeriod));
     const attested=!!match && classification.get(s.id)==="institutional";
-    return {...s,authentication:attested ? (sample?"sample_attestation":"reviewed_attestation") : "unverified",
+    return {...s,authentication:attested ? (sample?"sample_attestation":match?.provisional?"provisional_declaration":"reviewed_attestation") : "unverified",
       verifiedIssuer:attested?match?.verifiedIssuer:undefined,verificationMethod:attested?match?.verificationMethod:undefined,recordStatus:scoped?"active":"out_of_scope"};
   }));
   const byId=new Map(sources.map(s=>[s.id,s]));
@@ -196,6 +196,9 @@ export function analyzeClaims(caseId:string, req:ClaimRequest, reviewed:Reviewed
   const verifiedFacts=[...facts].filter(([field,f])=>f.every(x=>sameValue(field,x.value,f[0].value))).map(([field,f])=>({field,value:f[0].value,sourceIds:f.map(x=>x.id).sort()}));
   const conflicts=conditions.filter(c=>c.reason.startsWith("Conflicting")).map(c=>c.field+": "+c.reason);
   const missingCriteria=conditions.filter(c=>c.status==="unknown").map(c=>c.field+": "+c.reason);
-  const reasoning=limitation ?? (decision==="not_eligible" ? "A confirmed requirement is not satisfied." : decision==="eligible" ? "All applicable requirements are supported by attested records." : "Required information remains unresolved.");
-  return {caseId,decision,reasoning,evidence:proofVerified?proof.ids!:[],claims,sources,verifiedFacts,conditions,conflicts,missingCriteria,trace,demo:sample,proofVerified,limitation,simulation};
+  const relied=new Set([...conditions.flatMap(c=>c.sourceIds),...proof.ids??[]]);
+  const provisional=!sample && sources.some(s=>s.authentication==="provisional_declaration" && relied.has(s.id));
+  const base=limitation ?? (decision==="not_eligible" ? "A confirmed requirement is not satisfied." : decision==="eligible" ? "All applicable requirements are supported by attested records." : "Required information remains unresolved.");
+  const reasoning=provisional ? base+" Provisional: this result relies on sources declared by the requester that were not independently reviewed." : base;
+  return {caseId,decision,reasoning,evidence:proofVerified?proof.ids!:[],claims,sources,verifiedFacts,conditions,conflicts,missingCriteria,trace,demo:sample,proofVerified,limitation,provisional,simulation};
 }

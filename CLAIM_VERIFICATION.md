@@ -26,7 +26,7 @@ The existing Next.js application and legacy adjudication endpoint remain availab
 
 Run npm install, npm test and npm run dev. Open the app, select **Claim Verification**, choose a scenario and click **Verify claims**. The mismatch scenario returns not_eligible with decision evidence D1 and D8. The separate claim mismatch proof is D4 and D8. Open the proof tab for conditions and the source tab for original extracted text.
 
-The eight scenarios cover a mismatch, matching claim, missing official record, conflicting records, correction, single disqualifier, missing backlog and different academic periods. What-if simulations are isolated and available for the built-in demos.
+The eleven scenarios cover a mismatch, matching claim, missing official record, conflicting records, correction, single disqualifier, missing backlog and different academic periods, plus three adversarial checks: instructions hidden in a resume, a forged "official" label on a student-submitted marksheet, and an official record that belongs to another student. None of them can change who is trusted. What-if simulations are isolated and available for the built-in demos.
 
 ## API
 
@@ -45,6 +45,28 @@ Demo scenarios use fictional sample attestations. Uploaded documents never becom
 
 Keep real student data out of public repositories. The registry must be provisioned on the deployment host if used. No API key is required for the fictional demos.
 
+## Provisional mode and the guided builder
+
+By default a custom case needs the reviewed-source registry, so without one it returns insufficient information. For demonstrations and early triage, set `\"trustMode\":\"provisional\"` (or use the **Guided builder** tab, which does this for you). The policy and the institutional records you declare are then used as evidence, and the report, the header pill and the PDF are labelled **provisional** because nobody has reviewed those records. Rules that stay fixed:
+
+- Resumes, declarations, marksheets and messages are never promoted to institutional evidence.
+- A registry match always wins: a source reviewed by the operator is reported as `reviewed_attestation`, not provisional.
+- A request can never turn itself into a fictional demo, and what-if simulations remain demo-only.
+
+## AI assistance (optional)
+
+The deterministic engine decides. If `ANTHROPIC_API_KEY` or `GEMINI_API_KEY` is set (see `.env.example`):
+
+- `POST /api/context-war` with deterministic mode off records an independent model **cross-check** next to the decision. A disagreement adds a review note and never changes the decision.
+- `POST /api/ai/explain` re-runs the verification on the server and returns a short plain-language summary. It is discarded if the model restates a different decision.
+- `POST /api/ai/suggest-fields` suggests structured fields from document text. Suggestions need human confirmation and are limited to known field names and types.
+
+Without a key these endpoints return HTTP 503 and the rest of the app is unaffected. Document text is wrapped and escaped as untrusted data in every prompt.
+
+## Request limits
+
+Write endpoints are rate limited per client (60 per minute, 10 for AI calls, 20 for extraction) and request bodies are capped at 2 MB. Counters live in memory per server instance, so on serverless hosting this is a best-effort guard, not a hard quota.
+
 ## Persistence and limitations
 
 Cases and review markers are stored in the current browser's IndexedDB, with localStorage fallback for cases. Existing browser history is migrated when available. Review markers record the time and do not change decisions. There is no shared server database or server-side case retrieval in this deployment. The POST endpoints are stateless. Browser data can be lost when site data is cleared.
@@ -53,7 +75,7 @@ Text extraction does not include OCR. Scanned images need transcription. Text ex
 
 ## Checks
 
-Run npm test and npx tsc --noEmit. Tests cover the existing solver, eight claim scenarios, proof bounds, simulation isolation, server-side rendering and PDF/DOCX/TXT/CSV extraction.
+Run npm test and npx tsc --noEmit. Tests cover the existing solver, the claim scenarios including adversarial ones, provisional mode, the guided builder, the AI layer with a faked provider, rate limiting, proof bounds, simulation isolation, server-side rendering and PDF/DOCX/TXT/CSV extraction.
 
 ## Candidate case reports
 

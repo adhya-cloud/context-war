@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "test:edge": "node scripts/edge-report-smoke.mjs",
-    "test": "node --experimental-strip-types --test tests/context-war.test.ts tests/claims.test.ts tests/claim-render.test.ts tests/document-extraction.test.ts tests/case-report.test.ts"
+    "test": "node --experimental-strip-types --test tests/context-war.test.ts tests/claims.test.ts tests/claim-render.test.ts tests/document-extraction.test.ts tests/case-report.test.ts tests/adversarial-and-provisional.test.ts tests/ai-layer.test.ts tests/case-builder.test.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@google/genai": "^3.8.0",

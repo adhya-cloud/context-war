@@ -80,3 +80,19 @@ test("Validator drops unknown IDs, removes duplicates, and caps evidence at 5", 
   const cleaned = sanitizeEvidence(["D1", "d1", "UNKNOWN", "D2", "D3", "D4", "D5", "D6"], docs);
   assert.deepEqual(cleaned, ["D1", "D2", "D3", "D4", "D5"]);
 });
+
+test("Solver enforces attendance and graduation batch rules with minimal proof", () => {
+  const req = normalizeRequest({
+    caseId: "att-batch-1",
+    question: "Does Meera qualify for the Orion drive?",
+    documents: [
+      { id: "D1", text: "FINAL POLICY — Orion requires CGPA >= 7.0, minimum 80% attendance, and graduating batch 2027." },
+      { id: "D2", text: "OFFICIAL RECORD — Meera has 8.5 CGPA." },
+      { id: "D3", text: "OFFICIAL RECORD — Meera has 74% semester attendance." },
+      { id: "D4", text: "OFFICIAL RECORD — Meera graduating batch is 2027." },
+    ],
+  });
+  const res = solveDeterministically(req);
+  assert.equal(res.decision, "ineligible");
+  assert.deepEqual(res.evidence.sort(), ["D1", "D3"]);
+});

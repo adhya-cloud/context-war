@@ -1,11 +1,14 @@
 import { runClaimVerification } from "@/lib/claim-service";
 import { NextResponse } from "next/server";
+import { limited, readJsonBody } from "@/lib/http";
 
 export const runtime = "nodejs";
 export async function POST(request: Request, context: {params: Promise<{caseId:string}>}) {
+  const blocked=limited(request,"verify-claims",60);
+  if (blocked) return blocked;
   try {
     const {caseId}=await context.params;
-    const body=await request.json();
+    const body=await readJsonBody(request);
     if (new URL(request.url).searchParams.get("stream")==="1") {
       const encoder=new TextEncoder();
       const stream=new ReadableStream({

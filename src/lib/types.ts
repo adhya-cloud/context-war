@@ -55,9 +55,25 @@ export interface RecordAnnotation {
   reason: string;
 }
 
+export interface CrossCheck {
+  provider: string;
+  model: string;
+  modelDecision: Decision;
+  modelEvidence: string[];
+  /** Whether the independent model reached the same decision as the deterministic engine. */
+  agrees: boolean;
+  evidenceMatches: boolean;
+  note?: string;
+}
+
 export interface ContextWarAnalysis {
-  engine: "hybrid-gemini" | "deterministic-solver";
+  /** "hybrid-gemini" is kept so cases saved by earlier versions still type-check. */
+  engine: "hybrid-gemini" | "deterministic-solver" | "deterministic+ai-crosscheck";
   model?: string;
+  /** Independent AI second opinion. Recorded for review; it never changes the decision. */
+  crossCheck?: CrossCheck;
+  /** Why the optional AI step was skipped or failed. */
+  aiNote?: string;
   summary: string;
   annotations: RecordAnnotation[];
   conflicts: string[];

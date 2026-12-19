@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { analyzeClaims } from "./claim-engine.ts";
+import { analyzeClaims, sameSource } from "./claim-engine.ts";
 import { CLAIM_SCENARIOS } from "./claim-scenarios.ts";
 import type { AnalysisEvent, ClaimRequest, ClaimSource, ReviewedSource, Value } from "./claim-types.ts";
 
@@ -17,6 +17,7 @@ export function validateRequest(input:unknown): ClaimRequest {
   if (!string(input.question) || !string(input.studentId) || !string(input.company) || !Array.isArray(input.sources)
     || !input.sources.length || input.sources.length>30) throw new Error("Provide question, studentId, company and 1–30 sources.");
   if (input.academicPeriod!==undefined && !string(input.academicPeriod)) throw new Error("Invalid academic period.");
+  if (input.trustMode!==undefined && input.trustMode!=="reviewed" && input.trustMode!=="provisional") throw new Error("trustMode must be reviewed or provisional.");
   const ids=new Set<string>();
   for (const s of input.sources) {
     if (!object(s) || !string(s.id) || !string(s.text) || s.text.length>50000 || !types.has(String(s.sourceType)) || ids.has(s.id))
@@ -34,9 +35,23 @@ export function validateRequest(input:unknown): ClaimRequest {
 async function reviewedSources():Promise<ReviewedSource[]> {
   const path=process.env.CONTEXT_WAR_REVIEWED_SOURCES_FILE;
   if (!path) return [];
-  const data:unknown=JSON.parse(await readFile(path,"utf8"));
-  if (!Array.isArray(data)) throw new Error("The reviewed source registry must be an array.");
+  // Never echo file-system paths or parser details back to API callers.
+  let data:unknown;
+  try { data=JSON.parse(await readFile(path,"utf8")); } catch { throw new Error("The reviewed-source registry is unavailable."); }
+  if (!Array.isArray(data)) throw new Error("The reviewed-source registry is unavailable.");
   return data as ReviewedSource[];
+}
+const INSTITUTIONAL_TYPES=new Set(["final_policy","university_record","erp_record","official_correction"]);
+/** Adds clearly-marked provisional entries for declared institutional sources that no reviewer vouched for. */
+export function withProvisionalSources(registry:ReviewedSource[], sources:ClaimSource[]):ReviewedSource[] {
+  const extra:ReviewedSource[]=[];
+  for (const source of sources) {
+    if (!INSTITUTIONAL_TYPES.has(source.sourceType)) continue;
+    if (registry.some(r=>r.status==="reviewed" && sameSource(source,r.source))) continue;
+    extra.push({source,verifiedIssuer:source.claimedIssuer||"Declared by requester",
+      verificationMethod:"User-declared, not independently reviewed",status:"reviewed",provisional:true});
+  }
+  return [...registry,...extra];
 }
 export async function runClaimVerification(caseId:string, input:unknown, simulation?:unknown, onEvent?:(event:AnalysisEvent)=>void) {
   const req=validateRequest(input);
@@ -46,7 +61,7 @@ export async function runClaimVerification(caseId:string, input:unknown, simulat
   const reviewed:ReviewedSource[]=sample ? (req.sources??[]).map((s:ClaimSource)=>({
     source:s,verifiedIssuer:s.claimedIssuer || (s.sourceType==="final_policy"?"Sample placement office":"Sample university"),
     verificationMethod:"Fictional demo attestation",status:"reviewed",
-  })) : await reviewedSources();
+  })) : req.trustMode==="provisional" ? withProvisionalSources(await reviewedSources(),req.sources??[]) : await reviewedSources();
   const original=analyzeClaims(caseId,req,reviewed,sample,undefined,onEvent);
   if (simulation!==undefined) return {original,simulated:analyzeClaims(caseId,req,reviewed,true,simulation as Record<string,Value>)};
   return original;

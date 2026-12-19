@@ -40,6 +40,7 @@ export async function createReportPdf(report:CaseReport):Promise<Uint8Array> {
   line("CONTEXT WAR  /  CELESTIAL X",11,true,violet);
   y-=8;line("Candidate Case Report",22,true);y-=5;
   if(report.demo) line("Fictional demonstration data",9,false,muted);
+  if(report.provisional) line("Provisional result: sources were not independently reviewed",9,true,rgb(.62,.38,.04));
   for(const section of reportSections(report)) {
     y-=13;
     if(y<95) nextPage();

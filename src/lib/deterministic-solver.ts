@@ -14,6 +14,8 @@ interface PolicyRules {
   allowedBranches?: { branches: string[]; docId: string };
   noDisciplinaryHold?: { docId: string };
   unplacedOnly?: { docId: string };
+  minAttendance?: { value: number; docId: string };
+  allowedGradYears?: { years: number[]; docId: string };
 }
 
 interface FactEntry<T> {
@@ -32,6 +34,8 @@ interface StudentFacts {
   branch: FactEntry<string>[];
   disciplinaryHold: FactEntry<boolean>[];
   alreadyPlaced: FactEntry<boolean>[];
+  attendance: FactEntry<number>[];
+  gradYear: FactEntry<number>[];
 }
 
 export interface DeterministicResult {
@@ -195,6 +199,22 @@ function parsePolicyFromDoc(doc: NormalizedDocument, rules: PolicyRules): void {
   if (/\b(unplaced\s+(?:students?\s+)?only|no\s+prior\s+(?:full[- ]time\s+)?offers?|must\s+be\s+unplaced)\b/i.test(text)) {
     rules.unplacedOnly = { docId: doc.id };
   }
+
+  // Minimum attendance %
+  const attMatch =
+    text.match(/\battendance\s*(?:of\s+at\s+least|>=|≥|minimum(?:\s+of)?|at\s+least|:)?\s*(\d{2}(?:\.\d+)?)\s*%/i) ??
+    text.match(/(?:at\s+least|minimum|min\.?)\s*(\d{2}(?:\.\d+)?)\s*%\s*(?:semester\s+)?attendance/i);
+  if (attMatch) {
+    rules.minAttendance = { value: parseFloat(attMatch[1]), docId: doc.id };
+  }
+
+  // Graduation year / batch
+  if (/\b(batch|graduating|graduation\s+year|class\s+of)\b/i.test(text)) {
+    const years = Array.from(text.matchAll(/\b(202[4-9]|203\d)\b/g)).map((m) => parseInt(m[1], 10));
+    if (years.length > 0) {
+      rules.allowedGradYears = { years: Array.from(new Set(years)), docId: doc.id };
+    }
+  }
 }
 
 function parseStudentFactsFromDoc(
@@ -265,6 +285,22 @@ function parseStudentFactsFromDoc(
     facts.alreadyPlaced.push({ value: true, docId: doc.id, isCorrection, supersedes, dateScore });
   } else if (/\b(?:currently\s+unplaced|status\s*[:=]\s*unplaced|no\s+(?:prior\s+)?offers?)\b/i.test(text)) {
     facts.alreadyPlaced.push({ value: false, docId: doc.id, isCorrection, supersedes, dateScore });
+  }
+
+  // Attendance %
+  const attMatch =
+    text.match(/(\d{2}(?:\.\d+)?)\s*%\s*(?:semester\s+|overall\s+)?attendance/i) ??
+    text.match(/\battendance\s*(?:is|of|:|=)?\s*(\d{2}(?:\.\d+)?)\s*%/i);
+  if (attMatch) {
+    facts.attendance.push({ value: parseFloat(attMatch[1]), docId: doc.id, isCorrection, supersedes, dateScore });
+  }
+
+  // Graduation year
+  const gradMatch =
+    text.match(/\b(?:graduating\s+(?:batch|year|in)|graduation\s+year|batch|class\s+of)\s*(?:is|:|=)?\s*(202[4-9]|203\d)\b/i) ??
+    text.match(/\b(202[4-9]|203\d)\s*(?:batch|passout|graduate)\b/i);
+  if (gradMatch) {
+    facts.gradYear.push({ value: parseInt(gradMatch[1], 10), docId: doc.id, isCorrection, supersedes, dateScore });
   }
 }
 
@@ -359,6 +395,8 @@ export function solveDeterministically(req: ContextWarRequest): DeterministicRes
     branch: [],
     disciplinaryHold: [],
     alreadyPlaced: [],
+    attendance: [],
+    gradYear: [],
   };
 
   for (const { doc, authority } of studentDocs) {
@@ -379,7 +417,9 @@ export function solveDeterministically(req: ContextWarRequest): DeterministicRes
     rules.minTwelfth !== undefined ||
     rules.allowedBranches !== undefined ||
     rules.noDisciplinaryHold !== undefined ||
-    rules.unplacedOnly !== undefined;
+    rules.unplacedOnly !== undefined ||
+    rules.minAttendance !== undefined ||
+    rules.allowedGradYears !== undefined;
 
   if (!hasAnyRule) {
     const fallbackIds: string[] = [];
@@ -544,6 +584,48 @@ export function solveDeterministically(req: ContextWarRequest): DeterministicRes
       });
     } else {
       passingEvidence.add(rules.unplacedOnly.docId);
+      passingEvidence.add(res.resolved.docId);
+    }
+  }
+
+  // Evaluate Minimum Attendance
+  if (rules.minAttendance) {
+    const res = resolveFact(facts.attendance, supersededIds);
+    if (res.conflictIds.length > 0) {
+      conflicts.push(`Conflicting attendance records: ${res.conflictIds.join(", ")}`);
+      conflictEvidence.add(rules.minAttendance.docId);
+      res.conflictIds.forEach((id) => conflictEvidence.add(id));
+    } else if (!res.resolved) {
+      missingCriteria.push(`Attendance record missing (requires >= ${rules.minAttendance.value}%)`);
+      passingEvidence.add(rules.minAttendance.docId);
+    } else if (res.resolved.value < rules.minAttendance.value) {
+      disqualifiers.push({
+        docIds: [rules.minAttendance.docId, res.resolved.docId],
+        reason: `Attendance ${res.resolved.value}% is below required ${rules.minAttendance.value}%`,
+      });
+    } else {
+      passingEvidence.add(rules.minAttendance.docId);
+      passingEvidence.add(res.resolved.docId);
+    }
+  }
+
+  // Evaluate Graduation Year / Batch
+  if (rules.allowedGradYears) {
+    const res = resolveFact(facts.gradYear, supersededIds);
+    if (res.conflictIds.length > 0) {
+      conflicts.push(`Conflicting graduation year records: ${res.conflictIds.join(", ")}`);
+      conflictEvidence.add(rules.allowedGradYears.docId);
+      res.conflictIds.forEach((id) => conflictEvidence.add(id));
+    } else if (!res.resolved) {
+      missingCriteria.push(`Graduation batch missing (allowed: ${rules.allowedGradYears.years.join(", ")})`);
+      passingEvidence.add(rules.allowedGradYears.docId);
+    } else if (!rules.allowedGradYears.years.includes(res.resolved.value)) {
+      disqualifiers.push({
+        docIds: [rules.allowedGradYears.docId, res.resolved.docId],
+        reason: `Graduating batch ${res.resolved.value} is outside allowed batch (${rules.allowedGradYears.years.join(", ")})`,
+      });
+    } else {
+      passingEvidence.add(rules.allowedGradYears.docId);
       passingEvidence.add(res.resolved.docId);
     }
   }

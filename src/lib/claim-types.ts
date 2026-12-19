@@ -19,9 +19,11 @@ export interface ReviewedSource {
   verifiedIssuer: string;
   verificationMethod: string;
   status: "reviewed";
+  /** True when the operator did not review this source and the requester declared it themselves. */
+  provisional?: boolean;
 }
 export interface SourceInfo extends ClaimSource {
-  authentication: "sample_attestation" | "reviewed_attestation" | "unverified" | "simulation";
+  authentication: "sample_attestation" | "reviewed_attestation" | "provisional_declaration" | "unverified" | "simulation";
   verifiedIssuer?: string;
   verificationMethod?: string;
   recordStatus: "active" | "superseded" | "out_of_scope";
@@ -49,6 +51,12 @@ export interface ClaimRequest {
   academicPeriod?: string;
   scenarioId?: string;
   sources?: ClaimSource[];
+  /**
+   * "reviewed" (default): only sources in the operator registry count as institutional evidence.
+   * "provisional": sources the requester declares as institutional are used but the report is
+   * clearly labelled provisional. Registry matches still take precedence.
+   */
+  trustMode?: "reviewed" | "provisional";
 }
 export interface AnalysisEvent {
   stage: string;
@@ -71,5 +79,7 @@ export interface ClaimReport {
   demo: boolean;
   proofVerified: boolean;
   limitation?: string;
+  /** True when the decision relies on at least one user-declared, unreviewed institutional source. */
+  provisional?: boolean;
   simulation?: Record<string, Value>;
 }

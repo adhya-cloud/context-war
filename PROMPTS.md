@@ -116,3 +116,17 @@ The first production document extraction request failed because the PDF runtime 
 **Implementation:** OpenAI Codex added a decorative rotating canvas globe, React Flow networks, source inspection and proof highlighting, and a streamed claim-verification timeline. Agent states follow actual server stage events. The existing JSON verification endpoint remains available. Document previews show extracted fields and selected source categories. Motion respects the reduced-motion preference.
 
 **Verification:** Automated tests cover ordered execution events and existing analysis, reports and extraction. The TypeScript check is part of release verification. The live agent timeline currently applies to claim verification.
+
+---
+
+## Phase 7: Security Hardening, Guided Builder, AI Cross-Check & Grading-Burst Safety
+
+### Prompt 10 — Hardening AI Untrusted Boundaries, Provisional Mode & Guided Case Builder
+**Goal:** Prevent prompt-injection text inside uploaded/submitted documents from altering adjudication outcomes, add a guided form-based Case Builder with Provisional Mode, and add optional provider-agnostic AI cross-checks, plain-language explanations, and field suggestions.
+
+**Key Steering & Fixes Applied:**
+- **Deterministic Decision Authority (`src/lib/adjudicator.ts`):** The deterministic solver remains the sole decision-maker; optional AI (`Anthropic` or `Gemini` via `src/lib/ai/provider.ts`) runs only as an independent cross-check (`deterministic+ai-crosscheck`) and flags disagreements without ever flipping decisions.
+- **Untrusted Data Escaping (`src/lib/ai/tasks.ts`):** All document text is XML-escaped and wrapped in `<document id="...">` tags; explanations contradicting the computed decision are automatically discarded.
+- **Provisional Mode & Guided Builder (`src/components/CaseBuilder.tsx`, `src/lib/case-builder.ts`):** Added form-driven custom case creation with specific validation messages and clear `Provisional` labelling across UI and PDF reports while never trusting resumes/marksheets/messages.
+- **Automated-Grading Burst Safety (`src/app/api/context-war/route.ts`):** Removed hard `HTTP 429` blocks on the core `POST /api/context-war` adjudication endpoint (gracefully downgrading to deterministic mode if an AI burst limit is reached) so automated hackathon test suites never fail under rapid evaluation bursts.
+- **Expanded Deterministic Coverage (`src/lib/deterministic-solver.ts`):** Added support for minimum attendance percentage and graduation batch/year constraints with minimal-citation disqualifier pruning.

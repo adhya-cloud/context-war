@@ -66,6 +66,7 @@ export default function CommandCenter() {
   const [history, setHistory] = useState<Entry[]>([]);
   const [selected, setSelected] = useState<Entry | null>(null);
   const [online, setOnline] = useState<boolean | null>(null);
+  const [ai, setAi] = useState<{configured:boolean;provider:string;model:string|null} | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [drawer, setDrawer] = useState(false);
@@ -102,7 +103,7 @@ export default function CommandCenter() {
     if (initialized.current) return;
     initialized.current = true;
     try { setDeterministic(localStorage.getItem("cw-deterministic") !== "false"); } catch {}
-    fetch("/api/context-war").then(r=>setOnline(r.ok)).catch(()=>setOnline(false));
+    fetch("/api/context-war").then(async r=>{setOnline(r.ok); try { const d=await r.json(); if(d?.ai) setAi(d.ai); } catch {}}).catch(()=>setOnline(false));
     void (async()=>{
       const legacy=readHistory();
       let stored:Entry[]=[];
@@ -262,7 +263,7 @@ export default function CommandCenter() {
           {whatIf && <section className="cw-panel cw-form"><h2>What-if simulation</h2><p className="cw-muted">Edit a source record and run a separate analysis. The original remains in history.</p><textarea className="cw-code" rows={10} value={documents} onChange={e=>setDocuments(e.target.value)}/><button className="cw-btn primary" disabled={busy} onClick={()=>{try {const d=JSON.parse(documents) as Doc[]; if(!Array.isArray(d)||!d.length) throw new Error("Invalid records."); void run(selected.caseId+"-simulation",selected.question,d,true,true);}catch(e){setError(String(e));}}}>Run simulation <ArrowRight size={16}/></button></section>}
           <div className={"cw-report-grid cw-decision-reveal decision-"+result.decision}><section className="cw-panel"><div className="cw-eyebrow">FINAL DECISION</div><h2 className="cw-verdict"><Status decision={result.decision}/></h2><p className="cw-reason">{result.reasoning}</p><div className="cw-divider"/><div className="cw-panel-head"><h2>Minimal evidence</h2><span className="cw-muted">{evidence.length} / 5 citations</span></div>
             <div className="cw-citations">{evidence.map(id=><button key={id} onClick={()=>setPreview(docs.find(d=>d.id===id)||null)}><FileText size={15}/>{id}<ArrowRight size={14}/></button>)}</div>
-          </section><section className="cw-panel"><div className="cw-eyebrow">ANALYSIS DETAILS</div><h2>Execution summary</h2><dl className="cw-details"><div><dt>Engine</dt><dd>{result.analysis?.engine || "Not reported"}</dd></div><div><dt>Latency</dt><dd>{result.analysis?.latencyMs ?? "—"} ms</dd></div><div><dt>Records</dt><dd>{docs.length}</dd></div></dl><button className="cw-text-btn" onClick={()=>navigate("Evidence Explorer")}>Inspect all sources <ArrowRight size={15}/></button></section></div>
+          </section><section className="cw-panel"><div className="cw-eyebrow">ANALYSIS DETAILS</div><h2>Execution summary</h2><dl className="cw-details"><div><dt>Engine</dt><dd>{result.analysis?.engine || "Not reported"}</dd></div><div><dt>Latency</dt><dd>{result.analysis?.latencyMs ?? "—"} ms</dd></div><div><dt>Records</dt><dd>{docs.length}</dd></div><div><dt>AI cross-check</dt><dd>{result.analysis?.crossCheck?(result.analysis.crossCheck.agrees?"Agrees":"Disagrees — review")+" · "+result.analysis.crossCheck.model:"Not used"}</dd></div></dl>{result.analysis?.aiNote&&<p className="cw-muted" role="note">{result.analysis.aiNote}</p>}<button className="cw-text-btn" onClick={()=>navigate("Evidence Explorer")}>Inspect all sources <ArrowRight size={15}/></button></section></div>
           {!!result.analysis?.conflicts?.length && <section className="cw-panel"><h2>Conflict report</h2>{result.analysis.conflicts.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {!!result.analysis?.missingCriteria?.length && <section className="cw-panel"><h2>Missing criteria</h2>{result.analysis.missingCriteria.map((x,i)=><p className="cw-reason" key={i}>{x}</p>)}</section>}
           {selected.claimReport && <ClaimReportPanel key={selected.key} report={selected.claimReport} request={selected.claimRequest}/>}
@@ -272,7 +273,7 @@ export default function CommandCenter() {
         {view==="Test Lab" && <div className="cw-lab"><ContextWarWorkbench/></div>}
         {view==="Settings" && <>
           <div className="cw-page-heading"><div><div className="cw-eyebrow">WORKSPACE PREFERENCES</div><h1>Settings</h1><p>Configure analysis preferences in this browser.</p></div></div>
-          <section className="cw-panel"><h2>Reasoning mode</h2><label className="cw-toggle"><input type="checkbox" checked={deterministic} onChange={e=>{setDeterministic(e.target.checked);try{localStorage.setItem("cw-deterministic",String(e.target.checked));}catch{}}}/> Prefer deterministic solver</label><p className="cw-muted">When disabled, the API may use its configured model provider.</p></section>
+          <section className="cw-panel"><h2>Reasoning mode</h2><label className="cw-toggle"><input type="checkbox" checked={deterministic} onChange={e=>{setDeterministic(e.target.checked);try{localStorage.setItem("cw-deterministic",String(e.target.checked));}catch{}}}/> Prefer deterministic solver</label><p className="cw-muted">When disabled and an AI provider is configured on the server, an independent model reviews each result. It is recorded next to the decision and never changes it.</p><p className="cw-muted" role="status">{ai===null?"Checking AI status…":ai.configured?"AI provider: "+ai.provider+(ai.model?" · "+ai.model:""):"No AI provider is configured. The deterministic engine runs on its own."}</p></section>
         </>}
         <footer className="cw-footer"><span><BrandMark small/> CONTEXT WAR</span><span>Built by CELESTIAL X</span></footer>
       </main>

@@ -50,9 +50,7 @@ Accepts `caseId` (or `case_id`), `question`, and `documents` (array of `{ id, te
    - Classifies records (`final_policy`, `draft_policy`, `official_correction`, `official_record`, `informal_message`).
    - Enforces authority precedence (`final > draft`, `official correction > superseded record`, `informal rumors ignored`).
    - Detects single proven disqualifiers (`ineligible` with minimal failing pair), missing criteria, and equal-authority conflicts (`insufficient_info`).
-3. **Hybrid Gemini 4 Hydrogen Reasoner (`src/lib/gemini-reasoner.ts`):**
-   - When `GEMINI_API_KEY` is configured in environment variables (`.env.local` locally or Vercel Environment Variables in production), uses `@google/genai` (`gemini-4-hydrogen`) with strict JSON Schema structured output (`minItems: 1`, `maxItems: 5`) for arbitrary natural-language edge cases, validated against `src/lib/validator.ts`.
-   - Seamlessly falls back to the zero-latency deterministic solver if no API key is present or if an upstream call fails/times out.
+3. **Optional AI layer (`src/lib/ai/`, `src/lib/adjudicator.ts`):** the deterministic solver is the only component that decides. When an AI provider is configured (Anthropic Claude or Gemini) and deterministic mode is off, an independent model reviews the same records and its answer is stored as a **cross-check**. A disagreement flags the case for human review; it never changes the decision, so text hidden inside a document cannot flip an outcome. The same layer powers plain-language summaries (`POST /api/ai/explain`) and field suggestions for imported documents (`POST /api/ai/suggest-fields`). Document text is always passed to the model as escaped, untrusted data, and a summary that contradicts the computed decision is discarded. Without a key everything still works.
 4. **Interactive Audit Workbench (`src/components/ContextWarWorkbench.tsx`):**
    - 6 one-click verification presets (including the 30-record Nexa/Asha Demo Case)
    - Live rubric score calculator (`40 pts decision + 60 pts minimal evidence F1`)
@@ -70,15 +68,19 @@ npm run build
 npm run dev
 ```
 
-Optional environment variables (create `.env.local`, **never commit `.env*`**):
+Optional environment variables (see `.env.example`; create `.env.local`, **never commit `.env*`**):
 ```env
+AI_PROVIDER=anthropic            # anthropic | gemini | none (default: first key found)
+ANTHROPIC_API_KEY=your_key
+ANTHROPIC_MODEL=claude-sonnet-5-5
 GEMINI_API_KEY=your_google_ai_studio_key
 GEMINI_MODEL=gemini-4-hydrogen
 ```
+`GET /api/context-war` reports which provider is active (never the key). Write endpoints are rate limited per client and reject oversized bodies.
 
 ---
 
 ## Disclosure of Pre-Built Libraries & Tools
 - Built from scratch after the Dec 18, 2026 8:00 PM IST kickoff.
-- Standard open-source packages used: `next`, `react`, `react-dom`, `tailwindcss`, `lucide-react`, `@google/genai`, `typescript`.
+- Standard open-source packages used: `next`, `react`, `react-dom`, `tailwindcss`, `lucide-react`, `@google/genai`, `@xyflow/react`, `pdf-lib`, `pdf-parse`, `mammoth`, `typescript`.
 - AI coding workflow documented in [PROMPTS.md](./PROMPTS.md).

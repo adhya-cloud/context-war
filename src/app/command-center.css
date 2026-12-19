@@ -147,3 +147,25 @@ body:has(.cw-app){margin:0;background:var(--cw-bg);color:var(--cw-text);font-fam
 @media(max-width:900px){.cw-claim-stats{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:500px){.cw-claim-stats{grid-template-columns:repeat(2,1fr)}.cw-sim .cw-filter{flex-wrap:wrap}}
 
+
+/* Provisional results, AI summaries and the guided case builder */
+.cw-claim-badge.provisional_declaration{color:#f9c775;background:#3a2c1e;border-color:#604827}
+.cw-provisional{display:flex;gap:10px;align-items:flex-start;margin:12px 0;padding:11px 14px;border:1px solid #604827;border-radius:10px;background:#2b2217;color:#f4d9a8;font-size:13px;line-height:1.5}
+.cw-provisional svg{flex:none;margin-top:2px}
+.cw-ai-summary{display:grid;gap:10px;margin:14px 0}
+.cw-ai-card{border:1px solid #3d4a68;border-left:3px solid #a08aff;border-radius:10px;background:#101a2e;padding:12px 14px;font-size:13px;line-height:1.6;max-width:68ch}
+.cw-ai-card p{margin:0 0 6px}.cw-ai-card ul{margin:6px 0 8px 18px;padding:0}.cw-ai-card small{color:#8d9bb5}
+.cw-ai-suggest{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.cw-builder{display:grid;gap:16px}
+.cw-builder fieldset{border:1px solid #303a53;border-radius:12px;padding:14px;display:grid;gap:10px;min-width:0;margin:0}
+.cw-builder legend{padding:0 6px;color:#c4b5ff;font-size:13px;font-weight:650}
+.cw-builder-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.cw-builder-row{display:grid;grid-template-columns:minmax(130px,1.2fr) minmax(110px,.9fr) minmax(90px,.8fr) auto;gap:8px;align-items:center}
+.cw-builder-row.record{grid-template-columns:44px minmax(150px,1.2fr) minmax(160px,2fr) minmax(120px,1fr) minmax(70px,.6fr) auto}
+.cw-builder-row.record .cw-supersedes{grid-column:2 / -1}
+.cw-builder-id{font:600 12px var(--cw-mono);color:#a99aff}
+.cw-builder-actions{display:flex;flex-wrap:wrap;gap:8px}
+.cw-builder .cw-check{display:flex;gap:10px;align-items:flex-start;font-weight:500}
+.cw-builder .cw-check input{margin-top:3px;accent-color:#9276ff}
+.cw-builder-errors{margin:0;padding:10px 14px 10px 30px;border:1px solid #71394a;border-radius:10px;background:#42232e;color:#ffb5bf;font-size:13px}
+@media(max-width:760px){.cw-builder-row,.cw-builder-row.record{grid-template-columns:1fr 1fr}.cw-builder-row.record .cw-supersedes{grid-column:1 / -1}}
